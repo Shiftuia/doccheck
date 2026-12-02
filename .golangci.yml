@@ -1,0 +1,33 @@
+version: "2"
+
+linters:
+  default: none
+  enable:
+    - depguard
+    - errcheck
+    - exhaustive
+    - forbidigo
+    - govet
+    - staticcheck
+  settings:
+    depguard:
+      rules:
+        no-regexp:
+          list-mode: lax
+          deny:
+            - pkg: regexp
+              desc: "regular expressions are forbidden in this module; scan strings by hand"
+    exhaustive:
+      default-signifies-exhaustive: false
+    forbidigo:
+      forbid:
+        - pattern: ^regexp\.
+          msg: "regular expressions are forbidden in this module; scan strings by hand"
+        - pattern: ^time\.Sleep$
+          msg: "wait on an outcome, never on the clock"
+      analyze-types: true
+    staticcheck:
+      checks:
+        - all
+  exclusions:
+    generated: disable
