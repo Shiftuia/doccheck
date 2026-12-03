@@ -2,7 +2,7 @@
 
 `doccheck` reads `doccheck.toml` from the repository root (`-C <dir>`, default the current directory), or the file named by `-config <file>` (a relative name resolves against the `-C` directory). The file is required; an empty file means every default. A key the contract below does not list, a value of the wrong type, a negative budget, a value outside its allowed set, a missing required key or an invalid module (see `[[modules]]`) stops the run with exit 2 and names the key or value: the tool fails closed and never guesses a default for a misspelled key. A `preserved_ids.ref` git cannot resolve is exit 2 too, naming the ref; so is a `preserved_ids.paths` entry git cannot show at that ref (naming the path) and a `preserved_ids.prefixes` entry that defines no id in those files (naming the prefix). The baseline is read once, when the config loads, so a check with or without open changes fails the same way. The config file itself is never scanned for citations (R19), however `-C` and `-config` name it.
 
-Globs (`markdown_allow`, `budgets.paths.glob`, `references.*`, `ids.skip`) are slash-separated repository paths. `*` matches within one path segment (as `path.Match` does), `**` as a whole segment matches zero or more segments. `?`, `[...]` and `\` keep their `path.Match` meaning; avoid them, a malformed pattern matches nothing. Regular expressions are not supported anywhere.
+Globs (`markdown_allow`, `budgets.paths.glob`, `references.*`, `ids.skip`, `sources.*`) are slash-separated repository paths. `*` matches within one path segment (as `path.Match` does), `**` as a whole segment matches zero or more segments. `?`, `[...]` and `\` keep their `path.Match` meaning; avoid them, a malformed pattern matches nothing. Regular expressions are not supported anywhere.
 
 ## Keys
 
@@ -33,16 +33,19 @@ Globs (`markdown_allow`, `budgets.paths.glob`, `references.*`, `ids.skip`) are s
 | `ids.scenario_prefixes` | list of strings | `[]` | Id prefixes defined by `#### Scenario:` headings and `- **AND**` bullets of the specs (for example `S-`, `G-`, `X-`). Checked only in Markdown and Go comments. |
 | `ids.unique_scenarios` | bool | `true` | A scenario id may be defined only once across all specs. |
 | `ids.letter_suffix` | bool | `true` | `true`: lowercase letters right after the digits belong to the id (`G-1a` is its own id). `false`: the id ends at the last digit (`S-8d` cites `S-8`). |
-| `ids.adr` | `"off"`, `"decisions"`, `"retired"` | `"off"` | `ADR NNNN` (four digits): `decisions` resolves it against the `ADR NNNN` mentions of `openspec/decisions.md`; `retired` makes any citation an error. |
-| `ids.retired_prefixes` | list of strings | `[]` | A citation with one of these prefixes in Markdown is an error (for example `D-`, `ADR-`). |
+| `ids.adr` | `"off"`, `"decisions"`, `"retired"` | `"off"` | `ADR NNNN` (four digits): `decisions` resolves it against the `ADR NNNN` mentions of `openspec/decisions.md` (a sibling-qualified mention, `HQ ADR 0004`, defines nothing); `retired` makes any citation an error. |
+| `ids.retired_prefixes` | list of strings | `[]` | A citation with one of these prefixes in Markdown or in a source (`[sources]`) is an error (for example `D-`, `ADR-`). |
 | `ids.skip` | list of globs | `[]` | Files never scanned for citations (vendored contracts, captured test data). |
-| `ids.sibling_qualifiers` | list of strings | `[]` | An id right after one of these strings belongs to another repository and is not checked (`"hostres "` makes `hostres FR-7` foreign). |
+| `ids.sibling_qualifiers` | list of strings | `[]` | An id or `ADR NNNN` right after one of these strings belongs to another repository and is not checked, in every citing file, and defines nothing in `openspec/decisions.md` (`"hostres "` makes `hostres FR-7` foreign, `"HQ "` makes `HQ ADR 0004` foreign). |
 | `ids.obsolete_marker` | string | `"Obsolete ids:"` | The rest of a line of `openspec/decisions.md` after this marker lists obsolete ids; they resolve (R19) and count for R15. |
 | `[preserved_ids]` | table | | R15. Off while `ref` is empty. |
 | `preserved_ids.ref` | string | `""` | Git ref (tag or commit) of the specification the specs replaced. |
 | `preserved_ids.paths` | list of paths | required with `ref` | Files read at `ref` (`git show <ref>:<path>`). An id is defined there by a line that is a bullet (`- ` or `* `, optionally indented) opening with `**<id>**`. |
 | `preserved_ids.prefixes` | list of strings | required with `ref` | Which ids of those files are preserved. |
 | `preserved_ids.exclude` | list of strings | `[]` | Ids defined at `ref` that were never live (reserved), so need not be preserved. |
+| `[sources]` | table | | R24, and R19 over sources (see Sources). Off while `globs` is empty. |
+| `sources.globs` | list of globs | `[]` | The sources: every tracked file matching one (for example `**/*.py`, `**/*.ts`), except `sources.skip`, the config file itself, every `.md` file (Markdown has its own rules), and every `.go` file while `go_comments.enabled` is true (R21 and R19's Go-comment scan own Go). |
+| `sources.skip` | list of globs | `[]` | Files that are never sources (vendored code, captured test data, a legacy checker that names the retired paths on purpose). `ids.skip` still removes a file from R19 altogether. |
 | `[go_comments]` | table | | R21, R22, R23. Go-specific, off by default. |
 | `go_comments.enabled` | bool | `false` | |
 | `go_comments.forbidden` | list of strings | `["docs/", "SPEC", "§", "decisions.md"]` | R21: a Go comment containing one of these substrings is an error. |
@@ -54,7 +57,7 @@ Globs (`markdown_allow`, `budgets.paths.glob`, `references.*`, `ids.skip`) are s
 | `go_comments.invariant_gate_build` | bool | `true` | R22: only test files `go test ./...` would compile count (default build tags, `CGO_ENABLED=0`, not under `testdata`, `_` or `.` directories or a nested module). `false`: every `_test.go` counts. |
 | `go_comments.test_names` | bool | `false` | R23: every `TestXxx` named in a spec, a change document or a status file must be a test function of the repository (a trailing `*` is a prefix; in a scenario heading's `(pkg: TestA; pkg2: TestB)` list the test must live in a directory ending in `pkg`). |
 | `[[modules]]` | array of tables | `[]` | Present: the repository is a monorepo (see Layout). |
-| `modules.path` | path | required | Module directory, relative, slash-separated, no `.` or `..` segment, unique. |
+| `modules.path` | path | required | Module directory, relative, slash-separated, no `.` or `..` segment, unique. A module may sit inside another (`studio/ui` inside `studio`): each has its own required documents, budgets, retired paths and `spec_dir`. |
 | `modules.spec_dir` | slug | last element of `path` | Directory under `openspec/specs/` holding the module's capabilities. Unique, never `shared`. |
 | `[modules.budgets]` | table | | Unset keys fall back to `[budgets]`; an explicit `0` means no limit. |
 | `modules.budgets.agents_bytes`, `agents_lines`, `status_bytes`, `status_lines` | int | root value | The module's `AGENTS.md` and `docs/status.md`. |
@@ -68,9 +71,16 @@ Markdown allowed (R3): the files above, every `CLAUDE.md` next to an allowed `AG
 
 Capability specs (R9): without modules, `openspec/specs/<capability>/spec.md`. With modules, `openspec/specs/<spec_dir>/<capability>/spec.md` or `openspec/specs/shared/<capability>/spec.md`. A change's delta repeats the path under `openspec/changes/<id>/specs/`. Capability and spec dir names are slugs (`a-z`, `0-9`, `-`, not at either end). Change ids are not checked; the OpenSpec CLI creates them as slugs. At least one capability spec must exist.
 
+## Sources
+
+With `sources.globs` set, every source is read as whole text, comments, strings and code alike (no per-language lexer): a source that names a deleted document either cites it or reads it, and both are wrong. A Markdown file (`.md`) is never a source, whatever the globs match: R16 and R17 check its paths and links (with `references.warn_retired_in`), and R19 scans it as Markdown, scenario prefixes included, at `file` locations. Neither is a `.go` file while `go_comments.enabled` is true.
+
+- R24: a source does not contain a retired location (each `retired` path at the root and under every module path, the set R4 checks) as a path token. A path token is the path itself, not preceded by a letter, digit, `_`, `-` or `.`, and not followed by a letter, digit, `_` or `-`, nor by a `.` that one of those follows. So `REPO / "docs/SPEC.md"`, `../.agents/skills/x`, `/srv/app/.claude/skills` and `see docs/SPEC.md.` name a retired path; `mydocs/SPEC.md`, `docs/SPEC.mdx` and `docs/decisions.md` do not. A finding is at `file:line` and names the path, once per path and line (`cp docs/SPEC.md /tmp/docs/SPEC.md` is one finding).
+- R19: a source is scanned for requirement prefixes, `ADR NNNN` (per `ids.adr`) and `ids.retired_prefixes`, never for scenario prefixes (short ids such as `S-1` are common in code). A finding is at `file:line`, once per id and line, also for a source R19 already scanned as a whole file without `[sources]` (`.py`, `.sh`, ...). Without `[sources]`, R19 scans what it scanned before, at `file` locations.
+
 ## Examples
 
-The examples below are part of the contract: the tests decode them, build their fixtures with them and run them against the real repositories.
+The examples below are part of the contract: the tests decode them and build their fixtures with them; the real repositories run with their own tracked config, or the example when they have none.
 
 ### (1) hostres
 
@@ -174,7 +184,9 @@ test_names = true
 
 <!-- example: monorepo -->
 ```toml
-# Five modules (Python and TypeScript). Shared contracts live in openspec/specs/shared/<capability>/spec.md.
+# video-studio: five modules (Python, TypeScript, shell), studio/ui nested in studio. Shared contracts live in
+# openspec/specs/shared/<capability>/spec.md. Sources name no retired document and cite only defined ids.
+# Other repositories' ADRs are qualified (HQ ADR 0004, video-engine ADR 0001); a bare ADR NNNN is this repository's.
 retired = ["docs/SPEC.md", "docs/decisions", ".agents/skills", ".claude/skills"]
 
 [budgets]
@@ -190,6 +202,16 @@ requirement_chars = 500
 [references]
 ignore = ["plan/**"]
 
+[ids]
+requirement_prefixes = ["INV-"]
+adr = "decisions"
+skip = ["registry-exports/**", "**/testdata/**"]
+sibling_qualifiers = ["HQ ", "shuffler ", "video-engine "]
+
+[sources]
+globs = ["**/*.py", "**/*.sh", "**/*.mjs", "**/*.js", "**/*.ts", "**/*.tsx"]
+skip = ["**/node_modules/**", "**/testdata/**"]
+
 [[modules]]
 path = "engine"
 [modules.budgets]
@@ -202,12 +224,12 @@ path = "studio"
 spec_bytes = 40000
 
 [[modules]]
+path = "studio/ui"
+spec_dir = "studio-ui"
+
+[[modules]]
 path = "bridge"
 
 [[modules]]
 path = "contracts"
-
-[[modules]]
-path = "registry-exports"
-spec_dir = "registry"
 ```

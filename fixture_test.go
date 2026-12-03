@@ -320,40 +320,46 @@ func faroLike(t *testing.T) fixture {
 	}
 }
 
-// monorepoModules are the five modules of the monorepo example and the spec
-// directory and capability each keeps its specs in.
+// monorepoModules are the five modules of the monorepo example (studio/ui
+// nested in studio) and the spec directory and capability each keeps its
+// specs in.
 var monorepoModules = []struct{ path, specDir, capability string }{
 	{"engine", "engine", "render"},
 	{"studio", "studio", "editor"},
+	{"studio/ui", "studio-ui", "screens"},
 	{"bridge", "bridge", "jobs"},
 	{"contracts", "contracts", "schemas"},
-	{"registry-exports", "registry", "exports"},
 }
 
-// monorepo is a five-module repository shaped like video-studio (Python and
-// TypeScript), with one shared capability; it passes every rule.
+// monorepo is a five-module repository shaped like video-studio (Python,
+// TypeScript and shell sources, registry exports as data), with one shared
+// capability; it passes every rule. Its sources cite a defined invariant, a
+// decision's ADR, other repositories' ADRs and a document that is not
+// retired.
 func monorepo(t *testing.T) fixture {
 	files := map[string]string{
-		"AGENTS.md": "# studio monorepo\nModules: `engine/`, `studio/`, `bridge/`, `contracts/`, `registry-exports/`.\n" +
+		"AGENTS.md": "# studio monorepo\nModules: `engine/`, `studio/`, `studio/ui/`, `bridge/`, `contracts/`. Data: `registry-exports/`.\n" +
 			"Cross-module contracts: `openspec/specs/shared/wire/spec.md`. Change flow: delta, preview, tests, code.\n",
 		"CLAUDE.md":             "@AGENTS.md\n",
 		"README.md":             "# studio\nSee [AGENTS.md](AGENTS.md) and [the wire contract](openspec/specs/shared/wire/spec.md#purpose).\n",
 		"docs/status.md":        statusOK,
 		"openspec/config.yaml":  "schema: spec-driven\ncontext: |\n  A video studio in five modules.\n",
-		"openspec/decisions.md": "# Decisions in force\n\n- **One spec root.** Every module keeps its specs under `openspec/specs/`.\n",
-		"openspec/specs/shared/wire/spec.md": spec("wire", "Messages the modules exchange. Each carries the schema version it was written against.", "Versioned messages",
+		"openspec/decisions.md": "# Decisions in force\n\n- **One spec root (ADR 0001).** Every module keeps its specs under `openspec/specs/`.\n",
+		"openspec/specs/shared/wire/spec.md": spec("wire", "Messages the modules exchange. Each carries the schema version it was written against.", "Versioned messages (INV-1)",
 			"Every message SHALL carry its schema version.", "Old version"),
-		"engine/engine/render.py":    "def render(frame):\n    return frame\n",
-		"engine/pyproject.toml":      "[project]\nname = \"engine\"\n",
-		"studio/src/app.ts":          "export const app = 1;\n",
-		"studio/package.json":        "{\"name\": \"studio\"}\n",
-		"bridge/bridge/jobs.py":      "JOBS = []\n",
-		"contracts/schemas/job.json": "{\"type\": \"object\"}\n",
-		"registry-exports/export.py": "def export():\n    pass\n",
+		"engine/engine/render.py":                 "# Frames carry their schema version (INV-1); HQ ADR 0004 owns the upload queue.\ndef render(frame):\n    return frame\n",
+		"engine/pyproject.toml":                   "[project]\nname = \"engine\"\n",
+		"studio/src/app.ts":                       "// One spec root (ADR 0001).\nexport const app = 1;\n",
+		"studio/package.json":                     "{\"name\": \"studio\"}\n",
+		"studio/ui/src/main.tsx":                  "const decisions = \"openspec/decisions.md\";\nexport const Main = () => decisions;\n",
+		"bridge/bridge/jobs.py":                   "JOBS = []  # shuffler ADR 0006 sets their order\n",
+		"contracts/schemas/job.json":              "{\"type\": \"object\"}\n",
+		"scripts/check.sh":                        "#!/bin/sh\nmake -C engine check && cat docs/status.md\n",
+		"registry-exports/pipelines/short/1.json": "{\"note\": \"INV-77 per docs/SPEC.md\"}\n",
 	}
 	code := map[string]string{
-		"engine": "`engine/render.py`", "studio": "`src/app.ts`", "bridge": "`bridge/jobs.py`",
-		"contracts": "`schemas/job.json`", "registry-exports": "`export.py`",
+		"engine": "`engine/render.py`", "studio": "`src/app.ts`", "studio/ui": "`src/main.tsx`", "bridge": "`bridge/jobs.py`",
+		"contracts": "`schemas/job.json`",
 	}
 	for _, m := range monorepoModules {
 		files[m.path+"/AGENTS.md"] = "# " + m.path + "\nPackage map: " + code[m.path] + ".\nChecks: the module's tests.\n"

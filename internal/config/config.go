@@ -44,6 +44,12 @@ type References struct {
 	WarnRetiredIn []string
 }
 
+// Sources is [sources] (R24, and R19 over sources). Off while Globs is empty.
+type Sources struct {
+	Globs []string
+	Skip  []string
+}
+
 // IDs is [ids] (R19).
 type IDs struct {
 	RequirementPrefixes []string
@@ -106,6 +112,7 @@ type Config struct {
 	Budgets      Budgets
 	References   References
 	IDs          IDs
+	Sources      Sources
 	PreservedIDs PreservedIDs
 	GoComments   GoComments
 	Modules      []Module
@@ -371,6 +378,9 @@ func Parse(data []byte) (*Config, error) {
 	if err := parseIDs(root, cfg); err != nil {
 		return nil, err
 	}
+	if err := parseSources(root, cfg); err != nil {
+		return nil, err
+	}
 	if err := parsePreservedIDs(root, cfg); err != nil {
 		return nil, err
 	}
@@ -448,6 +458,24 @@ func parseReferences(root table, cfg *Config) error {
 		return err
 	} else {
 		cfg.References.WarnRetiredIn = v
+	}
+	return t.unknown()
+}
+
+func parseSources(root table, cfg *Config) error {
+	t, err := popTable(root, "sources")
+	if err != nil {
+		return err
+	}
+	if v, err := popStringList(t, "globs"); err != nil {
+		return err
+	} else {
+		cfg.Sources.Globs = v
+	}
+	if v, err := popStringList(t, "skip"); err != nil {
+		return err
+	} else {
+		cfg.Sources.Skip = v
 	}
 	return t.unknown()
 }

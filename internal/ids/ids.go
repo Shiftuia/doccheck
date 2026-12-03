@@ -99,21 +99,26 @@ func CitationsOf(text string, prefixes []string, letterSuffix bool, qualifiers [
 	return out
 }
 
-// ADRCitations returns every "ADR NNNN" in text as the four-digit number.
-func ADRCitations(text string) []string {
-	var out []string
+// ADRCitations returns every "ADR NNNN" in text (ID "ADR 0042", At the offset
+// of "ADR"), skipping any qualified as a sibling's.
+func ADRCitations(text string, qualifiers []string) []Citation {
+	var cs []Citation
 	for i := 0; ; {
 		j := strings.Index(text[i:], "ADR ")
 		if j < 0 {
-			return out
+			return FilterSibling(cs, text, qualifiers)
 		}
-		at := i + j + len("ADR ")
+		start := i + j
+		at := start + len("ADR ")
 		if at+4 <= len(text) && isDigits(text[at:at+4]) && (at+4 == len(text) || !IsAlnum(text[at+4])) {
-			out = append(out, text[at:at+4])
+			cs = append(cs, Citation{ID: text[start : at+4], At: start})
 		}
 		i = at
 	}
 }
+
+// Line returns the 1-based line of the byte offset at in text.
+func Line(text string, at int) int { return 1 + strings.Count(text[:at], "\n") }
 
 func isDigits(s string) bool {
 	if s == "" {

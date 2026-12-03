@@ -1,6 +1,6 @@
 package main
 
-// One edit away from a clean fixture per case: each rule R1..R23 of README.md
+// One edit away from a clean fixture per case: each rule R1..R24 of README.md
 // fails at least once here (R20, the preview, in preview_test.go), and the
 // valid forms beside them must keep passing.
 
@@ -48,6 +48,14 @@ func cfg(old, new string) edit {
 // folder needs no openspec CLI.
 func noPreview() edit {
 	return func(_ *testing.T, f *fixture) { f.config = "preview_changes = false\n" + f.config }
+}
+
+// withSources adds a [sources] table with these globs to an example that has
+// none (hostres, faro).
+func withSources(globs ...string) edit {
+	return func(_ *testing.T, f *fixture) {
+		f.config += "\n[sources]\nglobs = [\"" + strings.Join(globs, "\", \"") + "\"]\n"
+	}
 }
 
 func all(edits ...edit) edit {
@@ -109,7 +117,7 @@ func ruleCases() []ruleCase {
 		{name: "openspec config missing", fixture: fa, edit: del("openspec/config.yaml"), rule: "R1", loc: "openspec/config.yaml"},
 		{name: "module status missing", fixture: m, edit: del("engine/docs/status.md"), rule: "R1", loc: "engine/docs/status.md"},
 		{name: "module CLAUDE.md missing", fixture: m, edit: del("studio/CLAUDE.md"), rule: "R1", loc: "studio/CLAUDE.md"},
-		{name: "module AGENTS.md missing", fixture: m, edit: del("registry-exports/AGENTS.md"), rule: "R1", loc: "registry-exports/AGENTS.md"},
+		{name: "nested module AGENTS.md missing", fixture: m, edit: del("studio/ui/AGENTS.md"), rule: "R1", loc: "studio/ui/AGENTS.md"},
 
 		// R2 CLAUDE.md imports AGENTS.md
 		{name: "CLAUDE.md prose", fixture: fa, edit: set("CLAUDE.md", "Read AGENTS.md\n"), rule: "R2", loc: "CLAUDE.md"},
@@ -248,6 +256,18 @@ func ruleCases() []ruleCase {
 		{name: "retired ADR in a hostres comment", fixture: h, edit: set("daemon/x.go", "package daemon\n\n// See ADR 0001.\n"),
 			rule: "R19", loc: "daemon/x.go", text: "ADR 0001"},
 		{name: "undefined hostres scenario", fixture: h, edit: add(status, "- S-4 on a host\n"), rule: "R19", loc: status, text: "S-4"},
+		{name: "undefined invariant in a TypeScript source", fixture: m, edit: set("studio/ui/src/api.ts", "export const retries = 3;\n// Bounded retries (INV-9).\n"),
+			rule: "R19", loc: "studio/ui/src/api.ts:2", text: "INV-9"},
+		{name: "undefined ADR in a Python source", fixture: m, edit: set("engine/engine/queue.py", "QUEUE = []\n# See ADR 0042.\n"),
+			rule: "R19", loc: "engine/engine/queue.py:2", text: "ADR 0042"},
+		{name: "retired id in a source", fixture: fa, edit: all(withSources("**/*.py"), set("engine/tool.py", "# per D-109\n")),
+			rule: "R19", loc: "engine/tool.py:1", text: "D-109"},
+		{name: "a foreign ADR in the decision log defines no local ADR", fixture: m, edit: all(
+			add("openspec/decisions.md", "- **Uploads.** HQ ADR 0004 owns the upload queue.\n"),
+			set("studio/src/upload.ts", "// Upload limits (ADR 0004).\nexport const limit = 1;\n")),
+			rule: "R19", loc: "studio/src/upload.ts:1", text: "ADR 0004"},
+		{name: "Markdown matched by sources.globs keeps its scenario ids", fixture: fa, edit: all(withSources("**/*.md"), add(status, "- G-1b on a host\n")),
+			rule: "R19", loc: status, text: "G-1b"},
 
 		// R21 Go comments
 		{name: "comment doc path", fixture: fa, edit: set("engine/x.go", "package engine\n\n// See docs/SPEC.md.\n"), rule: "R21", loc: "engine/x.go:3"},
@@ -277,6 +297,18 @@ func ruleCases() []ruleCase {
 		{name: "scenario names a test of another package", fixture: fa, edit: repl(faroSpecPath, "Build (step1: TestWriter)", "Build (step2: TestWriter)"),
 			rule: "R23", loc: faroSpecPath + ":19"},
 		{name: "status names a missing test", fixture: fa, edit: add(status, "- proven by TestGhost\n"), rule: "R23", loc: status + ":11"},
+
+		// R24 sources name no retired path
+		{name: "Python test reads the old spec", fixture: m, edit: set("studio/tests/test_spec.py",
+			"from pathlib import Path\n\nSPEC = Path(__file__).parents[2] / \"docs/SPEC.md\"\n"), rule: "R24", loc: "studio/tests/test_spec.py:3", text: "docs/SPEC.md"},
+		{name: "nested module source names repo skills", fixture: m, edit: set("studio/ui/src/skills.ts", "const dir = \"../.agents/skills/brand\";\n"),
+			rule: "R24", loc: "studio/ui/src/skills.ts:1", text: ".agents/skills"},
+		{name: "shell lists a module's ADR files", fixture: m, edit: set("scripts/adr.sh", "#!/bin/sh\nls engine/docs/decisions/\n"),
+			rule: "R24", loc: "scripts/adr.sh:2", text: "docs/decisions"},
+		{name: "absolute path to the skills link", fixture: m, edit: set("engine/tools/sync.mjs", "export const skills = '/srv/video-studio/.claude/skills';\n"),
+			rule: "R24", loc: "engine/tools/sync.mjs:1", text: ".claude/skills"},
+		{name: "Go source while the Go rules are off", fixture: h, edit: all(cfg("enabled = true", "enabled = false"), withSources("**/*.go")),
+			rule: "R24", loc: "daemon/writer.go:4", text: "docs/SPEC.md"},
 	}
 }
 
@@ -309,7 +341,7 @@ func TestEveryRuleHasAFailingCase(t *testing.T) {
 	for _, c := range ruleCases() {
 		seen[c.rule] = true
 	}
-	for i := 1; i <= 23; i++ {
+	for i := 1; i <= 24; i++ {
 		if id := "R" + strconv.Itoa(i); !seen[id] {
 			t.Errorf("%s has no failing case", id)
 		}
@@ -349,7 +381,15 @@ func TestValidFormsPass(t *testing.T) {
 		{"module without a spec budget", m, repl("openspec/specs/bridge/jobs/spec.md", "What the bridge module does.",
 			"What the bridge module does. "+strings.Repeat("z ", 22000))},
 		{"ignored path", m, add("AGENTS.md", "Scratch plans live in `plan/next.md`, never tracked.\n")},
-		{"Go rules and ids off", m, set("bridge/tool.go", "package tool\n\n// See docs/SPEC.md, FR-77, K-1.\n")},
+		{"Go rules off and Go not a source", m, set("bridge/tool.go", "package tool\n\n// See docs/SPEC.md, FR-77, K-1.\n")},
+		{"foreign ADRs in Markdown and sources", m, all(add(status, "- HQ ADR 0004 limits uploads\n"),
+			set("studio/ui/src/upload.ts", "// shuffler ADR 0006 and HQ ADR 0004 decide; video-engine ADR 0009 sized it.\nexport const limit = 1;\n"))},
+		{"foreign ADR in faro", fa, add(status, "- per hostres ADR 0007\n")},
+		{"names that only resemble a retired path", m, set("engine/engine/paths.py",
+			"A = \"mydocs/SPEC.md\"\nB = \"docs/SPEC.mdx\"\nC = \"docs/decisions.md\"\nD = \"docs/status.md\"\n")},
+		{"skipped source", m, set("engine/tests/testdata/legacy.py", "SPEC = 'docs/SPEC.md'  # INV-99\n")},
+		{"scenario ids are not checked in sources", fa, all(withSources("**/*.py"), set("engine/tool.py", "# G-9 and X-4 are row labels.\n"))},
+		{"Go belongs to R21 and the config is never a source", h, withSources("**/*.go", "**/*.toml")},
 		{"module path with a parent: spec dir is its last element", m, func(t *testing.T, f *fixture) {
 			f.config = replaceOnce(t, f.config, "path = \"bridge\"", "path = \"libs/bridge\"")
 			for name, body := range f.files {
@@ -371,14 +411,23 @@ func TestValidFormsPass(t *testing.T) {
 }
 
 // Under references.warn_retired_in, a pointer to a retired document is a
-// warning for that document's author, not a failure of this run.
+// warning for that document's author, not a failure of this run. Markdown is
+// never a source, so sources.globs matching it changes nothing (no R24).
 func TestRetiredPointersInAcceptanceReadmesWarn(t *testing.T) {
-	f := faroLike(t).clone()
-	f.files["acceptance/step1/README.md"] += "Rules: `.agents/skills/acceptance-tests/references/step1.md`, [spec](../../docs/SPEC.md).\n"
-	r := doccheck(t, f.build(t))
-	if r.code != 0 || len(r.findings) != 2 ||
-		!r.has("warning", "R16", "acceptance/step1/README.md:3", "") || !r.has("warning", "R17", "acceptance/step1/README.md:3", "") {
-		t.Errorf("want exit 0 with an R16 and an R17 warning, got %s", r)
+	for name, globs := range map[string][]string{"without sources": nil, "with Markdown globs": {"**/*.md", "**/*"}} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			f := faroLike(t).clone()
+			if globs != nil {
+				withSources(globs...)(t, &f)
+			}
+			f.files["acceptance/step1/README.md"] += "Rules: `.agents/skills/acceptance-tests/references/step1.md`, [spec](../../docs/SPEC.md).\n"
+			r := doccheck(t, f.build(t))
+			if r.code != 0 || len(r.findings) != 2 ||
+				!r.has("warning", "R16", "acceptance/step1/README.md:3", "") || !r.has("warning", "R17", "acceptance/step1/README.md:3", "") {
+				t.Errorf("want exit 0 with an R16 and an R17 warning, got %s", r)
+			}
+		})
 	}
 }
 
@@ -392,6 +441,22 @@ func TestRetiredPointersInModuleDocsWarn(t *testing.T) {
 	if r.code != 0 || len(r.findings) != 2 ||
 		!r.has("warning", "R16", "engine/AGENTS.md:4", "") || !r.has("warning", "R17", "engine/AGENTS.md:4", "") {
 		t.Errorf("want exit 0 with an R16 and an R17 warning, got %s", r)
+	}
+}
+
+// A source's findings point at their lines, once per path or id and line: a
+// Python file, which R19 scanned as a whole file before [sources], is not
+// reported twice, and neither is a path or id named twice on one line.
+func TestSourceFindingsAreLinesOnce(t *testing.T) {
+	f := monorepo(t).clone()
+	f.files["bridge/bridge/legacy.py"] = "SPEC = ROOT / \"docs/SPEC.md\"  # INV-404; was /old/docs/SPEC.md, INV-404 too\n\n" +
+		"SKILLS = ROOT / \".claude/skills\"  # ADR 0042\n"
+	r := doccheck(t, f.build(t))
+	const src = "bridge/bridge/legacy.py"
+	if r.code != 1 || len(r.findings) != 4 ||
+		!r.has("error", "R24", src+":1", "docs/SPEC.md") || !r.has("error", "R19", src+":1", "INV-404") ||
+		!r.has("error", "R24", src+":3", ".claude/skills") || !r.has("error", "R19", src+":3", "ADR 0042") {
+		t.Errorf("want exit 1 with exactly R24 and R19 at %s:1 and at %s:3, got %s", src, src, r)
 	}
 }
 

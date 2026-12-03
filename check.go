@@ -41,8 +41,12 @@ func Check(r *repo.Repo, cfg *config.Config, configPath string) []report.Finding
 
 	defs, dupFindings := gatherDefinitions(r, cfg)
 	out = append(out, dupFindings...)
+	srcs := sourceSet(r, cfg, configPath)
+	if len(srcs) > 0 {
+		out = append(out, checkSourcePaths(r, cfg, srcs)...)
+	}
 	if len(cfg.IDs.RequirementPrefixes) > 0 {
-		out = append(out, checkCitations(r, cfg, defs, allowed, configPath)...)
+		out = append(out, checkCitations(r, cfg, defs, allowed, srcs, configPath)...)
 	}
 
 	if cfg.GoComments.Enabled {
@@ -566,8 +570,8 @@ func gatherDefinitions(r *repo.Repo, cfg *config.Config) (map[string]bool, []rep
 
 	if r.Tracked(decisionsDoc) {
 		text := r.MustRead(decisionsDoc)
-		for _, n := range ids.ADRCitations(text) {
-			defs["ADR "+n] = true
+		for _, c := range ids.ADRCitations(text, cfg.IDs.SiblingQualifiers) {
+			defs[c.ID] = true
 		}
 		for _, id := range ids.ObsoleteIDs(text, cfg.IDs.ObsoleteMarker, cfg.IDs.RequirementPrefixes, cfg.IDs.LetterSuffix) {
 			defs[id] = true
@@ -579,13 +583,15 @@ func gatherDefinitions(r *repo.Repo, cfg *config.Config) (map[string]bool, []rep
 // citingTexts returns, for every file eligible to cite ids, the text to
 // scan: Go comments for .go files, the whole file for the other extensions
 // docs/config.md lists (allowed Markdown only).
-func citingTexts(r *repo.Repo, cfg *config.Config, allowed map[string]bool, configPath string) map[string]string {
+func citingTexts(r *repo.Repo, cfg *config.Config, allowed, srcs map[string]bool, configPath string) map[string]string {
 	out := map[string]string{}
 	for _, f := range r.Files {
 		if f == configPath || glob.MatchAny(cfg.IDs.Skip, f) {
 			continue
 		}
 		switch {
+		case srcs[f]:
+			out[f] = r.MustRead(f)
 		case strings.HasSuffix(f, ".go"):
 			var b strings.Builder
 			for _, c := range gocheck.Comments(f, r.MustRead(f)) {
@@ -613,12 +619,16 @@ func isCitableText(f string) bool {
 
 // R19: every cited id is defined, defined once, and no retired prefix is
 // cited in Markdown.
-func checkCitations(r *repo.Repo, cfg *config.Config, defs map[string]bool, allowed map[string]bool, configPath string) []report.Finding {
+func checkCitations(r *repo.Repo, cfg *config.Config, defs map[string]bool, allowed map[string]bool, srcs map[string]bool, configPath string) []report.Finding {
 	var out []report.Finding
-	texts := citingTexts(r, cfg, allowed, configPath)
+	texts := citingTexts(r, cfg, allowed, srcs, configPath)
 	for _, f := range r.Files {
 		text, ok := texts[f]
 		if !ok {
+			continue
+		}
+		if srcs[f] {
+			out = append(out, sourceCitations(f, text, cfg, defs)...)
 			continue
 		}
 		prefixes := cfg.IDs.RequirementPrefixes
@@ -626,22 +636,8 @@ func checkCitations(r *repo.Repo, cfg *config.Config, defs map[string]bool, allo
 			prefixes = append(append([]string(nil), prefixes...), cfg.IDs.ScenarioPrefixes...)
 		}
 		missing := map[string]bool{}
-		for _, c := range ids.CitationsOf(text, prefixes, cfg.IDs.LetterSuffix, cfg.IDs.SiblingQualifiers) {
-			if !defs[c.ID] {
-				missing[c.ID] = true
-			}
-		}
-		switch cfg.IDs.ADR {
-		case "decisions":
-			for _, n := range ids.ADRCitations(text) {
-				if !defs["ADR "+n] {
-					missing["ADR "+n] = true
-				}
-			}
-		case "retired":
-			for _, n := range ids.ADRCitations(text) {
-				missing["ADR "+n] = true
-			}
+		for _, c := range undefinedCitations(text, prefixes, cfg, defs) {
+			missing[c.ID] = true
 		}
 		if strings.HasSuffix(f, ".md") {
 			for _, p := range cfg.IDs.RetiredPrefixes {
