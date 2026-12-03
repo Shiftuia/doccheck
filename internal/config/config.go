@@ -26,16 +26,24 @@ type PathBudget struct {
 
 // Budgets is [budgets] (R7, R8, R12).
 type Budgets struct {
-	AgentsBytes      int
-	AgentsLines      int
-	ReadmeBytes      int
-	ReadmeLines      int
-	StatusBytes      int
-	StatusLines      int
-	DecisionsBytes   int
-	SpecsTotalBytes  int
-	RequirementChars int
-	Paths            []PathBudget
+	AgentsBytes        int
+	AgentsLines        int
+	ReadmeBytes        int
+	ReadmeLines        int
+	StatusBytes        int
+	StatusLines        int
+	DecisionsBytes     int
+	SpecsTotalBytes    int
+	SpecsTotalSeverity string // "warning" or "error"
+	RequirementChars   int
+	Paths              []PathBudget
+}
+
+// Duplicates is [duplicates] (R25): near-duplicate requirements.
+type Duplicates struct {
+	Threshold float64
+	MinWords  int
+	Ignore    [][2]string
 }
 
 // References is [references] (R16, R17).
@@ -115,6 +123,7 @@ type Config struct {
 	Sources      Sources
 	PreservedIDs PreservedIDs
 	GoComments   GoComments
+	Duplicates   Duplicates
 	Modules      []Module
 }
 
@@ -174,15 +183,20 @@ func defaultConfig() *Config {
 		MarkdownAllow:  nil,
 		PreviewChanges: true,
 		Budgets: Budgets{
-			AgentsBytes:      6000,
-			AgentsLines:      100,
-			ReadmeBytes:      0,
-			ReadmeLines:      30,
-			StatusBytes:      0,
-			StatusLines:      150,
-			DecisionsBytes:   5000,
-			SpecsTotalBytes:  0,
-			RequirementChars: 500,
+			AgentsBytes:        6000,
+			AgentsLines:        100,
+			ReadmeBytes:        0,
+			ReadmeLines:        30,
+			StatusBytes:        0,
+			StatusLines:        150,
+			DecisionsBytes:     5000,
+			SpecsTotalBytes:    0,
+			SpecsTotalSeverity: "warning",
+			RequirementChars:   500,
+		},
+		Duplicates: Duplicates{
+			Threshold: 0.6,
+			MinWords:  12,
 		},
 		IDs: IDs{
 			UniqueScenarios: true,
@@ -387,6 +401,9 @@ func Parse(data []byte) (*Config, error) {
 	if err := parseGoComments(root, cfg); err != nil {
 		return nil, err
 	}
+	if err := parseDuplicates(root, cfg); err != nil {
+		return nil, err
+	}
 	if err := parseModules(root, cfg); err != nil {
 		return nil, err
 	}
@@ -418,6 +435,16 @@ func parseBudgets(root table, cfg *Config) error {
 			return err
 		}
 		*f.cur = n
+	}
+	if v, err := popString(t, "specs_total_severity", b.SpecsTotalSeverity); err != nil {
+		return err
+	} else {
+		b.SpecsTotalSeverity = v
+	}
+	switch b.SpecsTotalSeverity {
+	case "warning", "error":
+	default:
+		return fmt.Errorf("specs_total_severity: must be \"warning\" or \"error\", got %q", b.SpecsTotalSeverity)
 	}
 	paths, err := popTableArray(t, "paths")
 	if err != nil {
@@ -629,6 +656,66 @@ func parseGoComments(root table, cfg *Config) error {
 		return err
 	} else {
 		g.TestNames = v
+	}
+	return t.unknown()
+}
+
+func toFloat(v interface{}) (float64, bool) {
+	switch n := v.(type) {
+	case int64:
+		return float64(n), true
+	case float64:
+		return n, true
+	default:
+		return 0, false
+	}
+}
+
+// validIgnoreEntry reports whether s is "<path>:<name>" with a non-empty
+// path before the first ":" and a non-empty name.
+func validIgnoreEntry(s string) bool {
+	p, name, ok := strings.Cut(s, ":")
+	return ok && p != "" && name != ""
+}
+
+func parseDuplicates(root table, cfg *Config) error {
+	t, err := popTable(root, "duplicates")
+	if err != nil {
+		return err
+	}
+	d := &cfg.Duplicates
+	if v, ok := t.pop("threshold"); ok {
+		f, ok := toFloat(v)
+		if !ok {
+			return fmt.Errorf("threshold: must be a number")
+		}
+		if !(f > 0 && f <= 1) {
+			return fmt.Errorf("threshold: must be greater than 0 and at most 1, got %v", f)
+		}
+		d.Threshold = f
+	}
+	if v, err := popInt(t, "min_words", d.MinWords); err != nil {
+		return err
+	} else {
+		d.MinWords = v
+	}
+	if v, ok := t.pop("ignore"); ok {
+		arr, ok := v.([]interface{})
+		if !ok {
+			return fmt.Errorf("ignore: must be a list of two-string lists")
+		}
+		for _, e := range arr {
+			pair, ok := e.([]interface{})
+			if !ok || len(pair) != 2 {
+				return fmt.Errorf("ignore: must be a list of two-string lists")
+			}
+			s0, ok0 := pair[0].(string)
+			s1, ok1 := pair[1].(string)
+			if !ok0 || !ok1 || !validIgnoreEntry(s0) || !validIgnoreEntry(s1) {
+				return fmt.Errorf("ignore: entry must be two \"<path>:<requirement name>\" strings")
+			}
+			d.Ignore = append(d.Ignore, [2]string{s0, s1})
+		}
 	}
 	return t.unknown()
 }

@@ -65,7 +65,8 @@ func Run(root, changeID string, cfg *config.Config) ([]report.Finding, error) {
 		obsolete = ids.ObsoleteIDs(string(b), cfg.IDs.ObsoleteMarker, cfg.PreservedIDs.Prefixes, cfg.IDs.LetterSuffix)
 	}
 	findings := spec.CheckSet(specs,
-		spec.SpecBudgets{Total: cfg.Budgets.SpecsTotalBytes, PerDir: moduleBudget, RequirementChars: cfg.Budgets.RequirementChars},
+		spec.SpecBudgets{Total: cfg.Budgets.SpecsTotalBytes, TotalSeverity: cfg.Budgets.SpecsTotalSeverity,
+			PerDir: moduleBudget, RequirementChars: cfg.Budgets.RequirementChars},
 		spec.Preserved{Prefixes: cfg.PreservedIDs.Prefixes, LetterSuffix: cfg.IDs.LetterSuffix,
 			Baseline: cfg.PreservedIDs.Baseline, Exclude: cfg.PreservedIDs.Exclude, Obsolete: obsolete})
 

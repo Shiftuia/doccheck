@@ -13,7 +13,7 @@ import (
 // Finding is one line of doccheck's report.
 type Finding struct {
 	Severity string // "error" or "warning"
-	Rule     string // "R1".."R23"
+	Rule     string // "R1".."R25"
 	Loc      string // "path" or "path:line"
 	Message  string
 	Preview  string // change id this finding came from previewing, "" otherwise

@@ -111,7 +111,8 @@ func TestPreviewPassesAValidChange(t *testing.T) {
 }
 
 // The specs budget is checked on what the archive would leave, so a change
-// that pushes the specs past it fails at the proposal, before any code.
+// that pushes the specs past it is reported at the proposal, before any code:
+// a warning by default, a failure with specs_total_severity = "error".
 func TestPreviewFailsADeltaOverTheBudget(t *testing.T) {
 	requireOpenspec(t)
 	f := withChange(faroLike(t), "grow", "demo", addedNotes)
@@ -120,12 +121,33 @@ func TestPreviewFailsADeltaOverTheBudget(t *testing.T) {
 	if err := cliArchive(t, root, "grow"); err != nil {
 		t.Fatalf("precondition: %v", err)
 	}
-	r := doccheck(t, root, "preview", "grow")
-	wantError(t, r, "R8", "openspec/specs", "(preview grow)")
+	wantOnly(t, doccheck(t, root, "preview", "grow"), 0, want{"warning", "R8", "openspec/specs", "(preview grow)"})
+
+	f.config = replaceOnce(t, f.config, "specs_total_bytes = ", "specs_total_severity = \"error\"\nspecs_total_bytes = ")
+	root = f.build(t)
+	wantError(t, doccheck(t, root, "preview", "grow"), "R8", "openspec/specs", "(preview grow)")
 	wantError(t, doccheck(t, root), "R8", "openspec/specs", "(preview grow)")
 
 	f.config = "preview_changes = false\n" + f.config
 	wantClean(t, doccheck(t, f.build(t)))
+}
+
+// The gate on faro's C1 shape: a change replaces a requirement and its test
+// is already deleted. The preview archives cleanly and the missing test is a
+// warning naming the change until the archive drops the old scenario. (The
+// CLI refuses a MODIFIED block that drops a scenario, so the change removes
+// the requirement and adds its successor.)
+func TestPreviewPassesAChangeThatReplacesATest(t *testing.T) {
+	requireOpenspec(t)
+	f := withChange(faroLike(t), "rework-static", "demo", "## ADDED Requirements\n\n### Requirement: Static build (NFR-2)\n"+
+		"Faro SHALL build statically, without cgo.\n\n#### Scenario: Build (step1: TestWriter)\n- **WHEN** it is built\n- **THEN** it is static\n\n"+
+		"## REMOVED Requirements\n\n### Requirement: Static binary (NFR-2)\n**Reason**: renamed to Static build.\n**Migration**: none.\n")
+	f.files[faroSpecPath] = replaceOnce(t, f.files[faroSpecPath], "Build (step1: TestWriter)", "Build (step1: TestStatic)")
+	root := f.build(t)
+	if err := cliArchive(t, root, "rework-static"); err != nil {
+		t.Fatalf("precondition: %v", err)
+	}
+	wantOnly(t, doccheck(t, root), 0, want{"warning", "R23", faroSpecPath + ":19", "rework-static"})
 }
 
 func TestPreviewFailsADeltaThatDropsAPreservedID(t *testing.T) {

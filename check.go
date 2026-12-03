@@ -10,6 +10,7 @@ import (
 	"strings"
 
 	"github.com/Shiftuia/doccheck/internal/config"
+	"github.com/Shiftuia/doccheck/internal/dupes"
 	"github.com/Shiftuia/doccheck/internal/glob"
 	"github.com/Shiftuia/doccheck/internal/gocheck"
 	"github.com/Shiftuia/doccheck/internal/ids"
@@ -316,9 +317,52 @@ func checkSpecs(r *repo.Repo, cfg *config.Config) []report.Finding {
 		obsolete = ids.ObsoleteIDs(r.MustRead(decisionsDoc), cfg.IDs.ObsoleteMarker, cfg.PreservedIDs.Prefixes, cfg.IDs.LetterSuffix)
 	}
 	out = append(out, ospec.CheckSet(specs,
-		ospec.SpecBudgets{Total: cfg.Budgets.SpecsTotalBytes, PerDir: moduleBudget, RequirementChars: cfg.Budgets.RequirementChars},
+		ospec.SpecBudgets{Total: cfg.Budgets.SpecsTotalBytes, TotalSeverity: cfg.Budgets.SpecsTotalSeverity,
+			PerDir: moduleBudget, RequirementChars: cfg.Budgets.RequirementChars},
 		ospec.Preserved{Prefixes: cfg.PreservedIDs.Prefixes, LetterSuffix: cfg.IDs.LetterSuffix,
 			Baseline: cfg.PreservedIDs.Baseline, Exclude: cfg.PreservedIDs.Exclude, Obsolete: obsolete})...)
+	out = append(out, checkDuplicates(specs, cfg)...)
+	return out
+}
+
+// R25: near-duplicate requirements across every capability spec (shared and
+// every module), in the work tree only.
+func checkDuplicates(specs []ospec.Capability, cfg *config.Config) []report.Finding {
+	type reqInfo struct {
+		Path string
+		Line int
+		Name string
+	}
+	var infos []reqInfo
+	var reqs []dupes.Requirement
+	for _, s := range specs {
+		lines := markdown.Unfenced(s.Text)
+		for _, b := range ospec.RequirementBlocks(lines) {
+			text := strings.Join(lines[b.StartLine-1:b.EndLine], "\n")
+			infos = append(infos, reqInfo{Path: s.Path, Line: b.StartLine, Name: b.Name})
+			reqs = append(reqs, dupes.Requirement{Words: dupes.Words(text)})
+		}
+	}
+
+	ignore := map[[2]string]bool{}
+	for _, p := range cfg.Duplicates.Ignore {
+		ignore[[2]string{p[0], p[1]}] = true
+		ignore[[2]string{p[1], p[0]}] = true
+	}
+
+	var out []report.Finding
+	for _, pair := range dupes.Find(reqs, cfg.Duplicates.MinWords, cfg.Duplicates.Threshold) {
+		a, b := infos[pair.A], infos[pair.B]
+		if b.Path < a.Path || (b.Path == a.Path && b.Line < a.Line) {
+			a, b = b, a
+		}
+		if ignore[[2]string{a.Path + ":" + a.Name, b.Path + ":" + b.Name}] {
+			continue
+		}
+		out = append(out, report.Finding{Severity: "warning", Rule: "R25", Loc: a.Path + ":" + strconv.Itoa(a.Line),
+			Message: fmt.Sprintf("~ %s:%d (%.2f) near-duplicate requirements; merge them or list the pair in duplicates.ignore",
+				b.Path, b.Line, pair.Score)})
+	}
 	return out
 }
 

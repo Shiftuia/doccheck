@@ -22,7 +22,7 @@ Flags: `-C <dir>` (repository root, default `.`), `-config <file>` (default `<di
 | R5 | `openspec/config.yaml` has content other than comments. | The OpenSpec context must exist for the CLI and for agents. | `openspec/config.yaml` |
 | R6 | No `openspec/changes/archive`, tracked or on disk. | An archived change is deleted when it merges; git keeps history. | `openspec/changes/archive` |
 | R7 | Byte and line budgets per doc kind (`AGENTS.md`, `README.md`, status, decisions), per module and per `budgets.paths` glob. | Agent-facing docs are read on every task; budgets keep them short. | the file |
-| R8 | Spec byte budgets: all specs together, and per module. | Specs are the one description of behaviour and must stay readable. | `openspec/specs` (total), `openspec/specs/<spec_dir>` (module) |
+| R8 | Spec byte budgets: all specs together (a warning unless `budgets.specs_total_severity = "error"`), and per module. | Specs are the one description of behaviour and must stay readable; volume is reviewed for duplication and stale text, never cut to fit. | `openspec/specs` (total), `openspec/specs/<spec_dir>` (module) |
 | R9 | Capability specs and change deltas sit at the layout's paths (single repo, or module and `shared`); at least one spec exists. | One `openspec/` root the CLI can archive and validate. | the file, or `openspec/specs` |
 | R10 | Spec shape: `## Purpose` (not empty) before `## Requirements`; each `### Requirement:` has SHALL or MUST text and at least one `#### Scenario:` with a `- **WHEN**` bullet before a `- **THEN**` bullet. | The shape `openspec validate --strict` and readers rely on. | `spec.md:line` |
 | R11 | No `TBD` word (any case) in a spec outside code fences. | A placeholder is not behaviour; open items go to status Next. | `spec.md:line` |
@@ -37,10 +37,11 @@ Flags: `-C <dir>` (repository root, default `.`), `-config <file>` (default `<di
 | R20 | Preview: a change archives (`openspec archive -y <id>`) and validates (`openspec validate --all --strict --no-interactive`) in a temporary copy, and R8–R12 and R15 hold on the result. | A change that would break the specs fails at the proposal, before code. | `openspec/changes/<id>` (CLI failure), else as the rule |
 | R21 | With `go_comments`: Go comments cite no doc path or forbidden string, no forbidden id, and no process id (`process_ids`, `kfix`, `round <n>`) outside tests when allowed there. | Comments explain why and point at stable ids, never at documents or process. | `file.go:line` |
 | R22 | With `go_comments`: every invariant defined in the specs is cited in the doc comment or body of a runnable test. | An invariant no test proves is a wish. | `openspec/specs` |
-| R23 | With `go_comments.test_names`: every `TestXxx` named in specs, change docs and status files is a test function, in the named package. | A scenario must point at a test that exists. | `file.md:line` |
+| R23 | With `go_comments.test_names`: every `TestXxx` named in specs, change docs and status files is a test function, in the named package. Inside a requirement an open change removes or modifies, a warning naming the change. | A scenario must point at a test that exists. | `file.md:line` |
 | R24 | With `[sources]`: no source (a tracked file matching `sources.globs`, not `sources.skip`) names a `retired` path, at the root or under a module (the set R4 checks), as a path token anywhere in its text: comments, strings and code alike; once per path and line. Markdown is never a source (R16, R17 and R19 own it), nor are Go files while `go_comments` is on (R21 owns Go). | A source that names a deleted document either cites it or reads it; both are wrong. | `file:line` |
+| R25 | No two requirements under `openspec/specs/` (shared and every module) are near-duplicates: word 3-gram Jaccard score at least `duplicates.threshold`, unless the pair is in `duplicates.ignore` ([Near-duplicates](docs/config.md#near-duplicates)). | A behaviour written twice drifts apart; merge it instead. | `spec.md:line ~ spec.md:line (score)` |
 
-Warnings: R16 and R17 under `references.warn_retired_in`. Everything else is an error.
+Warnings: R16 and R17 under `references.warn_retired_in`; R8's total unless configured as an error; R23 inside a requirement an open change removes or modifies; R25 always. Everything else is an error.
 
 ## Known defects
 
@@ -52,3 +53,7 @@ From the v1 review (accepted with known defects); none is reachable by today's c
 - K-9: with `invariant_gate_build`, a Go module not at the repo root counts as nested.
 - K-11: the R15 baseline is per prefix, not per path, across several `preserved_ids.paths`.
 - K-12, K-13: `-config` resolution exists twice (`config.Load`, `main.configRelPath`) and does not resolve symlinks; mixing a symlinked and a real path for one repo gives false R19 errors.
+
+From the v1.2 review:
+- K-14: a `duplicates.ignore` entry matches byte-exactly `<path>:` plus the trimmed requirement name, so an extra space after `:` or a later rename leaves the R25 warning with no hint, and a stale entry is silently unused.
+- K-15: R23 is downgraded only inside a live capability-spec requirement an open change removes or modifies; a deleted test named in that change's own proposal, design, tasks or a REMOVED block's reason stays an error until the archive (name the test only in the spec scenario).

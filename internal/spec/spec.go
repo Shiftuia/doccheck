@@ -357,6 +357,41 @@ func isScenarioBullet(line, kw string) bool {
 	return ok && strings.TrimSpace(strings.TrimPrefix(strings.TrimSpace(rest), ":")) != ""
 }
 
+// ReqBlock is one ### Requirement: heading and its block (R23, R25): the
+// heading's line through the line before the next ## or ### heading, or the
+// end of the file.
+type ReqBlock struct {
+	Name      string
+	StartLine int // 1-based, the heading's own line
+	EndLine   int // 1-based, inclusive
+}
+
+// RequirementBlocks splits the unfenced lines of a capability spec into its
+// requirement blocks.
+func RequirementBlocks(lines []string) []ReqBlock {
+	var out []ReqBlock
+	var cur *ReqBlock
+	flush := func(endLine int) {
+		if cur != nil {
+			cur.EndLine = endLine
+			out = append(out, *cur)
+			cur = nil
+		}
+	}
+	for i, l := range lines {
+		ln := i + 1
+		switch {
+		case strings.HasPrefix(l, "### Requirement:"):
+			flush(ln - 1)
+			cur = &ReqBlock{Name: strings.TrimSpace(strings.TrimPrefix(l, "### Requirement:")), StartLine: ln}
+		case cur != nil && (strings.HasPrefix(l, "## ") || strings.HasPrefix(l, "### ")):
+			flush(ln - 1)
+		}
+	}
+	flush(len(lines))
+	return out
+}
+
 // Capability is one capability spec (R8, R15): its path, the spec_dir it
 // sits under ("" without modules, else a module's spec_dir or "shared")
 // and its text.
@@ -367,10 +402,11 @@ type Capability struct {
 }
 
 // CheckBudgets checks the combined byte budget of every capability spec
-// (R8, totalBudget, "openspec/specs") and, for every spec_dir named in
-// moduleBudget, that spec_dir's own total (R8, "openspec/specs/<dir>").
-// 0 means no limit, for the total and for a module.
-func CheckBudgets(specs []Capability, totalBudget int, moduleBudget map[string]int) []report.Finding {
+// (R8, totalBudget, "openspec/specs", at totalSeverity) and, for every
+// spec_dir named in moduleBudget, that spec_dir's own total (R8,
+// "openspec/specs/<dir>", always an error). 0 means no limit, for the total
+// and for a module.
+func CheckBudgets(specs []Capability, totalBudget int, totalSeverity string, moduleBudget map[string]int) []report.Finding {
 	var out []report.Finding
 	total := 0
 	perDir := map[string]int{}
@@ -379,8 +415,9 @@ func CheckBudgets(specs []Capability, totalBudget int, moduleBudget map[string]i
 		perDir[s.SpecDir] += len(s.Text)
 	}
 	if totalBudget > 0 && total > totalBudget {
-		out = append(out, report.Finding{Severity: "error", Rule: "R8", Loc: "openspec/specs",
-			Message: fmt.Sprintf("%d bytes across %d capabilities, budget %d", total, len(specs), totalBudget)})
+		out = append(out, report.Finding{Severity: totalSeverity, Rule: "R8", Loc: "openspec/specs",
+			Message: fmt.Sprintf("%d bytes across %d capabilities, budget %d; review for duplication or stale text; do not cut context to fit",
+				total, len(specs), totalBudget)})
 	}
 	for dir, budget := range moduleBudget {
 		if budget > 0 && perDir[dir] > budget {
@@ -471,6 +508,7 @@ func CheckPreservedIDs(counts map[string]int, baseline, exclude []string) []repo
 // limit (R12).
 type SpecBudgets struct {
 	Total            int
+	TotalSeverity    string
 	PerDir           map[string]int
 	RequirementChars int
 }
@@ -498,7 +536,7 @@ func CheckSet(specs []Capability, b SpecBudgets, p Preserved) []report.Finding {
 		out = append(out, CheckShape(s.Path, s.Text, b.RequirementChars)...)
 		out = append(out, CheckTBD(s.Path, s.Text)...)
 	}
-	out = append(out, CheckBudgets(specs, b.Total, b.PerDir)...)
+	out = append(out, CheckBudgets(specs, b.Total, b.TotalSeverity, b.PerDir)...)
 	if len(p.Prefixes) > 0 {
 		counts := PreservedIDCounts(specs, p.Prefixes, p.LetterSuffix, p.Obsolete)
 		out = append(out, CheckPreservedIDs(counts, p.Baseline, p.Exclude)...)

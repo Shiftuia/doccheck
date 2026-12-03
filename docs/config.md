@@ -20,6 +20,7 @@ Globs (`markdown_allow`, `budgets.paths.glob`, `references.*`, `ids.skip`, `sour
 | `budgets.status_lines` | int | `150` | As above, in lines. |
 | `budgets.decisions_bytes` | int | `5000` | `openspec/decisions.md`. |
 | `budgets.specs_total_bytes` | int | `0` | R8: all `spec.md` under `openspec/specs/` together, shared and every module included. |
+| `budgets.specs_total_severity` | `"warning"`, `"error"` | `"warning"` | R8: severity of the `specs_total_bytes` finding, in a check and in a preview. Its message gives the total and the budget and asks to review for duplication or stale text, not to cut context to fit. `modules.budgets.spec_bytes` stays an error. |
 | `budgets.requirement_chars` | int | `500` | R12: characters (runes) of one requirement's text. |
 | `[[budgets.paths]]` | array of tables | `[]` | R7: extra budgets for tracked files matching `glob`. |
 | `budgets.paths.glob` | glob | required | |
@@ -46,6 +47,10 @@ Globs (`markdown_allow`, `budgets.paths.glob`, `references.*`, `ids.skip`, `sour
 | `[sources]` | table | | R24, and R19 over sources (see Sources). Off while `globs` is empty. |
 | `sources.globs` | list of globs | `[]` | The sources: every tracked file matching one (for example `**/*.py`, `**/*.ts`), except `sources.skip`, the config file itself, every `.md` file (Markdown has its own rules), and every `.go` file while `go_comments.enabled` is true (R21 and R19's Go-comment scan own Go). |
 | `sources.skip` | list of globs | `[]` | Files that are never sources (vendored code, captured test data, a legacy checker that names the retired paths on purpose). `ids.skip` still removes a file from R19 altogether. |
+| `[duplicates]` | table | | R25 (see Near-duplicates). On by default; it only warns. |
+| `duplicates.threshold` | number, `0 <` t `≤ 1` | `0.6` | A pair of requirements whose Jaccard score is at least this is reported. |
+| `duplicates.min_words` | int | `12` | A requirement with fewer words (after normalisation) is never compared. |
+| `duplicates.ignore` | list of pairs | `[]` | Pairs accepted as intentional: `[["<path>:<requirement name>", "<path>:<requirement name>"]]`, in either order. The path is the spec's, the name the text after `### Requirement:`, trimmed; the path ends at the first `:`. An entry that is not two such strings exits 2 naming `ignore`. |
 | `[go_comments]` | table | | R21, R22, R23. Go-specific, off by default. |
 | `go_comments.enabled` | bool | `false` | |
 | `go_comments.forbidden` | list of strings | `["docs/", "SPEC", "§", "decisions.md"]` | R21: a Go comment containing one of these substrings is an error. |
@@ -55,7 +60,7 @@ Globs (`markdown_allow`, `budgets.paths.glob`, `references.*`, `ids.skip`, `sour
 | `go_comments.test_dirs` | list of paths | `[]` | Directories whose `.go` files count as test files for `process_ids_in_tests`. |
 | `go_comments.invariant_prefix` | string | `"INV-"` | R22: every id with this prefix defined by a requirement heading must be cited in the doc comment or body of a runnable test. `""` turns R22 off. |
 | `go_comments.invariant_gate_build` | bool | `true` | R22: only test files `go test ./...` would compile count (default build tags, `CGO_ENABLED=0`, not under `testdata`, `_` or `.` directories or a nested module). `false`: every `_test.go` counts. |
-| `go_comments.test_names` | bool | `false` | R23: every `TestXxx` named in a spec, a change document or a status file must be a test function of the repository (a trailing `*` is a prefix; in a scenario heading's `(pkg: TestA; pkg2: TestB)` list the test must live in a directory ending in `pkg`). |
+| `go_comments.test_names` | bool | `false` | R23: every `TestXxx` named in a spec, a change document or a status file must be a test function of the repository (a trailing `*` is a prefix; in a scenario heading's `(pkg: TestA; pkg2: TestB)` list the test must live in a directory ending in `pkg`). A finding inside a requirement of `openspec/specs/<path>/spec.md` that an open change removes or modifies (the same name under `## REMOVED Requirements` or `## MODIFIED Requirements` of `openspec/changes/<id>/specs/<path>/spec.md`) is a warning naming the change, since its test may already be gone. |
 | `[[modules]]` | array of tables | `[]` | Present: the repository is a monorepo (see Layout). |
 | `modules.path` | path | required | Module directory, relative, slash-separated, no `.` or `..` segment, unique. A module may sit inside another (`studio/ui` inside `studio`): each has its own required documents, budgets, retired paths and `spec_dir`. |
 | `modules.spec_dir` | slug | last element of `path` | Directory under `openspec/specs/` holding the module's capabilities. Unique, never `shared`. |
@@ -77,6 +82,10 @@ With `sources.globs` set, every source is read as whole text, comments, strings 
 
 - R24: a source does not contain a retired location (each `retired` path at the root and under every module path, the set R4 checks) as a path token. A path token is the path itself, not preceded by a letter, digit, `_`, `-` or `.`, and not followed by a letter, digit, `_` or `-`, nor by a `.` that one of those follows. So `REPO / "docs/SPEC.md"`, `../.agents/skills/x`, `/srv/app/.claude/skills` and `see docs/SPEC.md.` name a retired path; `mydocs/SPEC.md`, `docs/SPEC.mdx` and `docs/decisions.md` do not. A finding is at `file:line` and names the path, once per path and line (`cp docs/SPEC.md /tmp/docs/SPEC.md` is one finding).
 - R19: a source is scanned for requirement prefixes, `ADR NNNN` (per `ids.adr`) and `ids.retired_prefixes`, never for scenario prefixes (short ids such as `S-1` are common in code). A finding is at `file:line`, once per id and line, also for a source R19 already scanned as a whole file without `[sources]` (`.py`, `.sh`, ...). Without `[sources]`, R19 scans what it scanned before, at `file` locations.
+
+## Near-duplicates
+
+R25 compares every pair of requirements of the capability specs under `openspec/specs/` (shared and every module, one spec or two), in the work tree only; deltas and previews are not compared. A requirement is its `### Requirement:` heading line and every line after it, outside code fences, up to the next `##` or `###` heading or the end of the file: its text and its scenarios. Normalised, it is a sequence of words: the whole block lowercased, split on every rune that is not a letter or digit (`strings.FieldsFunc`), without the stop words `a an and are as at be by for from given if in is it its may must of on or shall should that the then this to when with requirement scenario`. Its shingles are the set of its runs of three consecutive words, across lines. Two requirements score the Jaccard index of their shingle sets (shared over all); a pair scoring at least `threshold` is a warning, `warning R25 <a>:<line>: ~ <b>:<line> (<score>) ...`, at the lines of the two `### Requirement:` headings, with the score rounded to two decimals. Each pair is reported once, `a` being the one whose path sorts first byte-wise (then by line). A requirement shorter than `min_words` words, or with no shingle, is never compared; a pair in `ignore` is not reported.
 
 ## Examples
 

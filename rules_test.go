@@ -165,9 +165,9 @@ func ruleCases() []ruleCase {
 		{name: "module status over the root budget", fixture: m, edit: set("studio/docs/status.md", statusWithLines(150)),
 			rule: "R7", loc: "studio/docs/status.md"},
 
-		// R8 spec budgets
-		{name: "specs total", fixture: fa, edit: repl(faroSpecPath, "A demo capability.", "A demo capability. "+strings.Repeat("z", 92000)),
-			rule: "R8", loc: "openspec/specs"},
+		// R8 spec budgets (the total is a warning by default: warnings_test.go)
+		{name: "specs total configured as an error", fixture: fa, edit: all(cfg("specs_total_bytes = 92000", "specs_total_bytes = 92000\nspecs_total_severity = \"error\""),
+			repl(faroSpecPath, "A demo capability.", "A demo capability. "+strings.Repeat("z", 92000))), rule: "R8", loc: "openspec/specs"},
 		{name: "module specs", fixture: m, edit: repl("openspec/specs/engine/render/spec.md", "What the engine module does.",
 			"What the engine module does. "+strings.Repeat("z ", 21000)), rule: "R8", loc: "openspec/specs/engine"},
 
@@ -335,7 +335,8 @@ func TestRules(t *testing.T) {
 	}
 }
 
-// Every rule but the preview (preview_test.go) has a failing case above.
+// Every rule but the preview (preview_test.go) has a failing case above. R25
+// only warns (warnings_test.go).
 func TestEveryRuleHasAFailingCase(t *testing.T) {
 	seen := map[string]bool{"R20": true}
 	for _, c := range ruleCases() {

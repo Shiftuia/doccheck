@@ -102,11 +102,75 @@ func checkInvariantCoverage(r *repo.Repo, cfg *config.Config, defs map[string]bo
 	return out
 }
 
+// capabilitySpecPath is the inverse of ospec.CapabilitySpec: the path a
+// capability spec's specDir and capability sit at.
+func capabilitySpecPath(hasModules bool, specDir, capability string) string {
+	if !hasModules {
+		return "openspec/specs/" + capability + "/spec.md"
+	}
+	return "openspec/specs/" + specDir + "/" + capability + "/spec.md"
+}
+
+// touchedRequirements returns, for every capability spec path, the ids
+// (sorted) of every open change whose delta removes or modifies one of its
+// requirements by name (R23).
+func touchedRequirements(r *repo.Repo, hasModules bool, validDirs map[string]bool) map[string]map[string][]string {
+	sets := map[string]map[string]map[string]bool{}
+	for _, f := range r.Files {
+		id, specDir, capability, isDeltaSpec, valid := ospec.ChangeDeltaSpec(f, hasModules, validDirs)
+		if !isDeltaSpec || !valid {
+			continue
+		}
+		specPath := capabilitySpecPath(hasModules, specDir, capability)
+		section := ""
+		for _, l := range markdown.Unfenced(r.MustRead(f)) {
+			switch {
+			case strings.HasPrefix(l, "## "):
+				section = strings.TrimSpace(l[3:])
+			case strings.HasPrefix(l, "### Requirement:"):
+				if section != "REMOVED Requirements" && section != "MODIFIED Requirements" {
+					continue
+				}
+				name := strings.TrimSpace(strings.TrimPrefix(l, "### Requirement:"))
+				if sets[specPath] == nil {
+					sets[specPath] = map[string]map[string]bool{}
+				}
+				if sets[specPath][name] == nil {
+					sets[specPath][name] = map[string]bool{}
+				}
+				sets[specPath][name][id] = true
+			}
+		}
+	}
+	out := map[string]map[string][]string{}
+	for p, names := range sets {
+		out[p] = map[string][]string{}
+		for name, idSet := range names {
+			out[p][name] = sortedKeys(idSet)
+		}
+	}
+	return out
+}
+
+// requirementNameAt returns the name of the requirement block of blocks that
+// covers line (1-based), if any.
+func requirementNameAt(blocks []ospec.ReqBlock, line int) (string, bool) {
+	for _, b := range blocks {
+		if line >= b.StartLine && line <= b.EndLine {
+			return b.Name, true
+		}
+	}
+	return "", false
+}
+
 // R23: every TestXxx named in a spec, a change document or a status file
-// must be a test function of the repository.
+// must be a test function of the repository. A finding inside a requirement
+// an open change removes or modifies is a warning naming the change: its
+// test may already be gone.
 func checkTestNames(r *repo.Repo, cfg *config.Config) []report.Finding {
 	hasModules := cfg.HasModules()
 	validDirs := cfg.ValidSpecDirs()
+	touched := touchedRequirements(r, hasModules, validDirs)
 
 	where := map[string][]string{}
 	for _, f := range r.Files {
@@ -136,7 +200,22 @@ func checkTestNames(r *repo.Repo, cfg *config.Config) []report.Finding {
 		if !isTarget {
 			continue
 		}
-		for i, l := range markdown.Unfenced(r.MustRead(f)) {
+		lines := markdown.Unfenced(r.MustRead(f))
+		var blocks []ospec.ReqBlock
+		if isCapSpec && validCapSpec {
+			blocks = ospec.RequirementBlocks(lines)
+		}
+		emit := func(line int, msg string) {
+			severity := "error"
+			if name, ok := requirementNameAt(blocks, line); ok {
+				if ids := touched[f][name]; len(ids) > 0 {
+					severity = "warning"
+					msg += "; open change " + strings.Join(ids, ", ") + " removes or modifies this requirement"
+				}
+			}
+			out = append(out, report.Finding{Severity: severity, Rule: "R23", Loc: f + ":" + strconv.Itoa(line), Message: msg})
+		}
+		for i, l := range lines {
 			var qualified map[string]string
 			if strings.HasPrefix(l, "#### Scenario:") {
 				qualified = gocheck.HeadingPackages(l)
@@ -144,13 +223,11 @@ func checkTestNames(r *repo.Repo, cfg *config.Config) []report.Finding {
 			for _, name := range gocheck.TestTokens(l) {
 				dirs := gocheck.MatchingTests(where, name)
 				if len(dirs) == 0 {
-					out = append(out, report.Finding{Severity: "error", Rule: "R23", Loc: f + ":" + strconv.Itoa(i+1),
-						Message: fmt.Sprintf("names %s, which is not a test function of the module", name)})
+					emit(i+1, fmt.Sprintf("names %s, which is not a test function of the module", name))
 					continue
 				}
 				if pkg, ok := qualified[name]; ok && !gocheck.AnyDirIs(dirs, pkg) {
-					out = append(out, report.Finding{Severity: "error", Rule: "R23", Loc: f + ":" + strconv.Itoa(i+1),
-						Message: fmt.Sprintf("names %s under %q, but it is a test of %s", name, pkg, strings.Join(dirs, ", "))})
+					emit(i+1, fmt.Sprintf("names %s under %q, but it is a test of %s", name, pkg, strings.Join(dirs, ", ")))
 				}
 			}
 		}
