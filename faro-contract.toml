@@ -1,0 +1,16 @@
+# Faro repo contract: how Faro's dev.repo-lite work type develops this repo.
+# Faro reads it at origin/main, never from a task's own branch.
+contract = "faro.repo-contract.v1"
+repo_id = "doccheck"
+env = []
+
+[dev]
+# Faro config maps this key to the Go toolchain image Ansible builds ([images.go]).
+toolchain = "go"
+# Golden fixtures: the agent fixes code, never the expected outputs.
+protected_paths = ["testdata"]
+scratch_mib = 2048
+
+[dev.check]
+argv = ["make", "check"]
+timeout_s = 1800
