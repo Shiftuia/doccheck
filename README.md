@@ -46,7 +46,6 @@ Warnings: R16 and R17 under `references.warn_retired_in`; R8's total unless conf
 ## Known defects
 
 From the v1 review (accepted with known defects); none is reachable by today's consumers.
-- K-1: an inline array `modules = [{ path = "engine" }]` exits 2 ("must be an array of tables"); write `[[modules]]` tables.
 - K-2: R22 also requires a test for an `INV-` id that decisions list only as obsolete (inherited from faro).
 - K-5: preview copies the working-tree `openspec/` including untracked files; a symlink under `openspec/` makes a preview exit 2.
 - K-8: an unreadable tracked file reads as empty; an unparsable `_test.go` is skipped by R22/R23.

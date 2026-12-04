@@ -255,15 +255,26 @@ func popTableArray(t table, key string) ([]table, error) {
 	if !ok {
 		return nil, nil
 	}
-	arr, ok := v.([]map[string]interface{})
-	if !ok {
-		return nil, fmt.Errorf("%s: must be an array of tables", key)
+	notTables := fmt.Errorf("%s: must be an array of tables", key)
+	switch arr := v.(type) {
+	case []map[string]interface{}: // [[key]] tables
+		out := make([]table, len(arr))
+		for i, m := range arr {
+			out[i] = table(m)
+		}
+		return out, nil
+	case []interface{}: // inline array, e.g. key = [{ path = "x" }]
+		out := make([]table, len(arr))
+		for i, e := range arr {
+			m, ok := e.(map[string]interface{})
+			if !ok {
+				return nil, notTables
+			}
+			out[i] = table(m)
+		}
+		return out, nil
 	}
-	out := make([]table, len(arr))
-	for i, m := range arr {
-		out[i] = table(m)
-	}
-	return out, nil
+	return nil, notTables
 }
 
 func popBool(t table, key string, def bool) (bool, error) {
