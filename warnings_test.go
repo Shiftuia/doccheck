@@ -61,6 +61,34 @@ func TestSpecsTotalBudget(t *testing.T) {
 	}
 }
 
+// R7: decisions_bytes_severity and status_bytes_severity make a file total a
+// warning (entries are bounded instead); the default and "error" fail.
+func TestFileBytesSeverity(t *testing.T) {
+	for name, c := range map[string]struct {
+		fixture func(*testing.T) fixture
+		key     string
+		over    edit
+		loc     string
+	}{
+		"decisions":     {faroLike, "decisions_bytes_severity", add("openspec/decisions.md", strings.Repeat("y", 5000)+"\n"), "openspec/decisions.md"},
+		"status":        {faroLike, "status_bytes_severity", repl(status, "- go\n", "- "+strings.Repeat("a", 17000)+"\n"), status},
+		"module status": {monorepo, "status_bytes_severity", repl("engine/docs/status.md", "- go\n", "- "+strings.Repeat("a", 12000)+"\n"), "engine/docs/status.md"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			f := c.fixture(t).clone()
+			c.over(t, &f)
+			wantOnly(t, doccheck(t, f.build(t)), 1, want{"error", "R7", c.loc, "bytes, budget"})
+
+			entryBudget(c.key+" = \"warning\"")(t, &f)
+			wantOnly(t, doccheck(t, f.build(t)), 0, want{"warning", "R7", c.loc, "bytes, budget"})
+
+			cfg(c.key+" = \"warning\"", c.key+" = \"error\"")(t, &f)
+			wantOnly(t, doccheck(t, f.build(t)), 1, want{"error", "R7", c.loc, "bytes, budget"})
+		})
+	}
+}
+
 // cacheEviction and previewEviction are one requirement written twice: after
 // normalisation each block is 37 words (33 distinct shingles); they share 26
 // shingles of 40, a Jaccard of 0.65.

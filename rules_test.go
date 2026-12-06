@@ -88,6 +88,18 @@ func requirementOf(n int) string {
 	return head + strings.Repeat("é", n-len([]rune(head))-1) + "."
 }
 
+// entryOf returns head padded with "é" to exactly n characters (runes), so
+// bytes and characters differ; head may hold continuation lines.
+func entryOf(head string, n int) string {
+	return head + strings.Repeat("é", n-len([]rune(head)))
+}
+
+// entryBudget adds a key to [budgets] of any example (all set
+// decisions_bytes = 5000).
+func entryBudget(key string) edit {
+	return cfg("decisions_bytes = 5000", "decisions_bytes = 5000\n"+key)
+}
+
 type ruleCase struct {
 	name      string
 	fixture   func(*testing.T) fixture
@@ -158,6 +170,14 @@ func ruleCases() []ruleCase {
 		{name: "status lines", fixture: fa, edit: set(status, statusWithLines(150)), rule: "R7", loc: status},
 		{name: "status bytes", fixture: fa, edit: repl(status, "- go\n", "- "+strings.Repeat("a", 17000)+"\n"), rule: "R7", loc: status},
 		{name: "decisions bytes", fixture: fa, edit: add("openspec/decisions.md", strings.Repeat("y", 5000)), rule: "R7", loc: "openspec/decisions.md"},
+		{name: "decisions entry one over", fixture: fa, edit: all(entryBudget("decisions_entry_chars = 80"),
+			add("openspec/decisions.md", entryOf("- **Long.** ", 81)+"\n")), rule: "R7", loc: "openspec/decisions.md:5", text: `entry "Long" is 81 characters, budget 80`},
+		{name: "decisions entry over by its continuation", fixture: fa, edit: all(entryBudget("decisions_entry_chars = 80"),
+			add("openspec/decisions.md", entryOf("- **Wrapped.** first line\n  ", 81)+"\n")), rule: "R7", loc: "openspec/decisions.md:5", text: `"Wrapped" is 81`},
+		{name: "numbered status item one over", fixture: fa, edit: all(entryBudget("status_entry_chars = 60"), add(status, entryOf("12. ", 61)+"\n")),
+			rule: "R7", loc: status + ":11", text: "entry is 61 characters, budget 60"},
+		{name: "module status entry one over", fixture: m, edit: all(entryBudget("status_entry_chars = 60"), add("engine/docs/status.md", entryOf("- ", 61)+"\n")),
+			rule: "R7", loc: "engine/docs/status.md:11", text: "61 characters"},
 		{name: "acceptance README lines", fixture: fa, edit: add("acceptance/step1/README.md", strings.Repeat("x\n", 60)),
 			rule: "R7", loc: "acceptance/step1/README.md"},
 		{name: "module AGENTS.md over its own budget", fixture: m, edit: set("engine/AGENTS.md", "# engine\n"+strings.Repeat("x", 4500)+"\n"),
@@ -360,6 +380,11 @@ func TestValidFormsPass(t *testing.T) {
 		{"CLAUDE.md without a trailing newline", h, set("CLAUDE.md", "@AGENTS.md")},
 		{"requirement of exactly 500 characters", h, repl(hostresSpecPath,
 			"The broker SHALL authenticate every session and serialize all mutations through one writer.", requirementOf(500))},
+		{"decisions entry of exactly the budget", fa, all(entryBudget("decisions_entry_chars = 80"), add("openspec/decisions.md", entryOf("- **Long.** ", 80)+"\n"))},
+		{"continued entry of exactly the budget, then the next entry", fa, all(entryBudget("decisions_entry_chars = 80"),
+			add("openspec/decisions.md", entryOf("- **Wrapped.** first line\n\n  ", 80)+"\n\n- **Next.** Short.\n"))},
+		{"numbered status item of exactly the budget", fa, all(entryBudget("status_entry_chars = 60"), add(status, entryOf("12. ", 60)+"\n"))},
+		{"long entries without entry budgets", fa, all(add("openspec/decisions.md", entryOf("- **Long.** ", 2000)+"\n"), add(status, entryOf("1. ", 2000)+"\n"))},
 		{"MUST instead of SHALL", h, repl(hostresSpecPath, "The broker SHALL authenticate", "The broker MUST authenticate")},
 		{"TBD inside a fence", h, add(hostresSpecPath, "\n```\nTBD\n```\n")},
 		{"letter after a hostres id", h, add(status, "- S-1a on a host\n")},

@@ -26,17 +26,21 @@ type PathBudget struct {
 
 // Budgets is [budgets] (R7, R8, R12).
 type Budgets struct {
-	AgentsBytes        int
-	AgentsLines        int
-	ReadmeBytes        int
-	ReadmeLines        int
-	StatusBytes        int
-	StatusLines        int
-	DecisionsBytes     int
-	SpecsTotalBytes    int
-	SpecsTotalSeverity string // "warning" or "error"
-	RequirementChars   int
-	Paths              []PathBudget
+	AgentsBytes            int
+	AgentsLines            int
+	ReadmeBytes            int
+	ReadmeLines            int
+	StatusBytes            int
+	StatusLines            int
+	DecisionsBytes         int
+	StatusBytesSeverity    string // "warning" or "error"
+	DecisionsBytesSeverity string // "warning" or "error"
+	StatusEntryChars       int
+	DecisionsEntryChars    int
+	SpecsTotalBytes        int
+	SpecsTotalSeverity     string // "warning" or "error"
+	RequirementChars       int
+	Paths                  []PathBudget
 }
 
 // Duplicates is [duplicates] (R25): near-duplicate requirements.
@@ -183,16 +187,18 @@ func defaultConfig() *Config {
 		MarkdownAllow:  nil,
 		PreviewChanges: true,
 		Budgets: Budgets{
-			AgentsBytes:        6000,
-			AgentsLines:        100,
-			ReadmeBytes:        0,
-			ReadmeLines:        30,
-			StatusBytes:        0,
-			StatusLines:        150,
-			DecisionsBytes:     5000,
-			SpecsTotalBytes:    0,
-			SpecsTotalSeverity: "warning",
-			RequirementChars:   500,
+			AgentsBytes:            6000,
+			AgentsLines:            100,
+			ReadmeBytes:            0,
+			ReadmeLines:            30,
+			StatusBytes:            0,
+			StatusLines:            150,
+			DecisionsBytes:         5000,
+			StatusBytesSeverity:    "error",
+			DecisionsBytesSeverity: "error",
+			SpecsTotalBytes:        0,
+			SpecsTotalSeverity:     "warning",
+			RequirementChars:       500,
 		},
 		Duplicates: Duplicates{
 			Threshold: 0.6,
@@ -440,6 +446,7 @@ func parseBudgets(root table, cfg *Config) error {
 		{"status_bytes", &b.StatusBytes}, {"status_lines", &b.StatusLines},
 		{"decisions_bytes", &b.DecisionsBytes}, {"specs_total_bytes", &b.SpecsTotalBytes},
 		{"requirement_chars", &b.RequirementChars},
+		{"status_entry_chars", &b.StatusEntryChars}, {"decisions_entry_chars", &b.DecisionsEntryChars},
 	} {
 		n, err := popInt(t, f.key, *f.cur)
 		if err != nil {
@@ -447,15 +454,21 @@ func parseBudgets(root table, cfg *Config) error {
 		}
 		*f.cur = n
 	}
-	if v, err := popString(t, "specs_total_severity", b.SpecsTotalSeverity); err != nil {
-		return err
-	} else {
-		b.SpecsTotalSeverity = v
-	}
-	switch b.SpecsTotalSeverity {
-	case "warning", "error":
-	default:
-		return fmt.Errorf("specs_total_severity: must be \"warning\" or \"error\", got %q", b.SpecsTotalSeverity)
+	for _, f := range []struct {
+		key string
+		cur *string
+	}{
+		{"specs_total_severity", &b.SpecsTotalSeverity},
+		{"status_bytes_severity", &b.StatusBytesSeverity}, {"decisions_bytes_severity", &b.DecisionsBytesSeverity},
+	} {
+		v, err := popString(t, f.key, *f.cur)
+		if err != nil {
+			return err
+		}
+		if v != "warning" && v != "error" {
+			return fmt.Errorf("%s: must be \"warning\" or \"error\", got %q", f.key, v)
+		}
+		*f.cur = v
 	}
 	paths, err := popTableArray(t, "paths")
 	if err != nil {

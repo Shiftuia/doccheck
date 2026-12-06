@@ -21,7 +21,7 @@ Flags: `-C <dir>` (repository root, default `.`), `-config <file>` (default `<di
 | R4 | No `retired` path (root or module), tracked or on disk. | Old homes (SPEC, ADR files, repo skills) restate behaviour and drift; agent tooling loads them even untracked. | the retired path |
 | R5 | `openspec/config.yaml` has content other than comments. | The OpenSpec context must exist for the CLI and for agents. | `openspec/config.yaml` |
 | R6 | No `openspec/changes/archive`, tracked or on disk. | An archived change is deleted when it merges; git keeps history. | `openspec/changes/archive` |
-| R7 | Byte and line budgets per doc kind (`AGENTS.md`, `README.md`, status, decisions), per module and per `budgets.paths` glob. | Agent-facing docs are read on every task; budgets keep them short. | the file |
+| R7 | Byte and line budgets per doc kind (`AGENTS.md`, `README.md`, status, decisions), per module and per `budgets.paths` glob; with `budgets.decisions_entry_chars` / `status_entry_chars`, characters per top-level list entry (with its indented continuation lines) of the decisions and every status file. | Agent-facing docs are read on every task; budgets keep them short. | the file; `file:line` of the entry |
 | R8 | Spec byte budgets: all specs together (a warning unless `budgets.specs_total_severity = "error"`), and per module. | Specs are the one description of behaviour and must stay readable; volume is reviewed for duplication and stale text, never cut to fit. | `openspec/specs` (total), `openspec/specs/<spec_dir>` (module) |
 | R9 | Capability specs and change deltas sit at the layout's paths (single repo, or module and `shared`); at least one spec exists. | One `openspec/` root the CLI can archive and validate. | the file, or `openspec/specs` |
 | R10 | Spec shape: `## Purpose` (not empty) before `## Requirements`; each `### Requirement:` has SHALL or MUST text and at least one `#### Scenario:` with a `- **WHEN**` bullet before a `- **THEN**` bullet. | The shape `openspec validate --strict` and readers rely on. | `spec.md:line` |
@@ -41,7 +41,10 @@ Flags: `-C <dir>` (repository root, default `.`), `-config <file>` (default `<di
 | R24 | With `[sources]`: no source (a tracked file matching `sources.globs`, not `sources.skip`) names a `retired` path, at the root or under a module (the set R4 checks), as a path token anywhere in its text: comments, strings and code alike; once per path and line. Markdown is never a source (R16, R17 and R19 own it), nor are Go files while `go_comments` is on (R21 owns Go). | A source that names a deleted document either cites it or reads it; both are wrong. | `file:line` |
 | R25 | No two requirements under `openspec/specs/` (shared and every module) are near-duplicates: word 3-gram Jaccard score at least `duplicates.threshold`, unless the pair is in `duplicates.ignore` ([Near-duplicates](docs/config.md#near-duplicates)). | A behaviour written twice drifts apart; merge it instead. | `spec.md:line ~ spec.md:line (score)` |
 
-Warnings: R16 and R17 under `references.warn_retired_in`; R8's total unless configured as an error; R23 inside a requirement an open change removes or modifies; R25 always. Everything else is an error.
+Warnings: R16 and R17 under `references.warn_retired_in`; R8's total unless configured as an error; R7's decisions or status byte total with `budgets.decisions_bytes_severity` / `status_bytes_severity = "warning"`; R23 inside a requirement an open change removes or modifies; R25 always. Everything else is an error.
+
+Entry budgets (`decisions_entry_chars`, `status_entry_chars`) with the file total as a warning (`*_bytes_severity`): a doc kept at its file budget makes every new entry trim other entries, rejected alternatives and guards included.
+Bounding each entry keeps the doc short where it is read, and the warning still shows the total growing.
 
 ## Known defects
 

@@ -8,6 +8,7 @@ import (
 	"path"
 	"strconv"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/Shiftuia/doccheck/internal/config"
 	"github.com/Shiftuia/doccheck/internal/dupes"
@@ -260,17 +261,17 @@ func checkNoArchive(r *repo.Repo) []report.Finding {
 }
 
 // R7: byte and line budgets per doc kind, per module and per budgets.paths
-// glob.
+// glob, and character budgets per top-level entry of status and decisions.
 func checkBudgets(r *repo.Repo, cfg *config.Config) []report.Finding {
 	var out []report.Finding
-	check := func(f string, bytesBudget, linesBudget int) {
+	check := func(f string, bytesBudget, linesBudget int, bytesSeverity string) {
 		if !r.Tracked(f) {
 			return
 		}
 		text := r.MustRead(f)
 		if bytesBudget > 0 {
 			if n := len(text); n > bytesBudget {
-				out = append(out, report.Finding{Severity: "error", Rule: "R7", Loc: f,
+				out = append(out, report.Finding{Severity: bytesSeverity, Rule: "R7", Loc: f,
 					Message: fmt.Sprintf("%d bytes, budget %d", n, bytesBudget)})
 			}
 		}
@@ -281,25 +282,58 @@ func checkBudgets(r *repo.Repo, cfg *config.Config) []report.Finding {
 			}
 		}
 	}
+	entries := func(f string, budget int, numbered bool) {
+		if budget == 0 || !r.Tracked(f) {
+			return
+		}
+		for _, e := range markdown.ListEntries(r.MustRead(f), numbered) {
+			if n := utf8.RuneCountInString(e.Text); n > budget {
+				what := "entry"
+				if t := boldTitle(e.Text); t != "" {
+					what += fmt.Sprintf(" %q", t)
+				}
+				out = append(out, report.Finding{Severity: "error", Rule: "R7", Loc: f + ":" + strconv.Itoa(e.Line),
+					Message: fmt.Sprintf("%s is %d characters, budget %d", what, n, budget)})
+			}
+		}
+	}
 	b := cfg.Budgets
-	check("AGENTS.md", b.AgentsBytes, b.AgentsLines)
-	check("README.md", b.ReadmeBytes, b.ReadmeLines)
-	check("docs/status.md", b.StatusBytes, b.StatusLines)
-	check(decisionsDoc, b.DecisionsBytes, 0)
+	check("AGENTS.md", b.AgentsBytes, b.AgentsLines, "error")
+	check("README.md", b.ReadmeBytes, b.ReadmeLines, "error")
+	check("docs/status.md", b.StatusBytes, b.StatusLines, b.StatusBytesSeverity)
+	entries("docs/status.md", b.StatusEntryChars, true)
+	check(decisionsDoc, b.DecisionsBytes, 0, b.DecisionsBytesSeverity)
+	entries(decisionsDoc, b.DecisionsEntryChars, false)
 	for _, m := range cfg.Modules {
 		agentsBytes, agentsLines := cfg.AgentsBudget(m)
-		check(m.Path+"/AGENTS.md", agentsBytes, agentsLines)
+		check(m.Path+"/AGENTS.md", agentsBytes, agentsLines, "error")
 		statusBytes, statusLines := cfg.StatusBudget(m)
-		check(m.Path+"/docs/status.md", statusBytes, statusLines)
+		check(m.Path+"/docs/status.md", statusBytes, statusLines, b.StatusBytesSeverity)
+		entries(m.Path+"/docs/status.md", b.StatusEntryChars, true)
 	}
 	for _, pb := range b.Paths {
 		for _, f := range r.Files {
 			if glob.Match(pb.Glob, f) {
-				check(f, pb.Bytes, pb.Lines)
+				check(f, pb.Bytes, pb.Lines, "error")
 			}
 		}
 	}
 	return out
+}
+
+// boldTitle returns the first **bold** text of an entry's first line, without
+// its closing punctuation, or "".
+func boldTitle(entry string) string {
+	first, _, _ := strings.Cut(entry, "\n")
+	_, rest, ok := strings.Cut(first, "**")
+	if !ok {
+		return ""
+	}
+	title, _, ok := strings.Cut(rest, "**")
+	if !ok {
+		return ""
+	}
+	return strings.TrimRight(strings.TrimSpace(title), ".:")
 }
 
 // R8, R9, R10, R11, R12, R15: the OpenSpec layout and the capability specs'

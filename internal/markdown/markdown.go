@@ -227,3 +227,52 @@ func Anchors(text string) map[string]bool {
 	}
 	return out
 }
+
+// Entry is one top-level list entry of a Markdown text: the 1-based line it
+// opens on and its text, the opening line and its continuation lines.
+type Entry struct {
+	Line int
+	Text string
+}
+
+// ListEntries returns the top-level list entries of a Markdown text: a line
+// opening with "- " at column 0 (or "<digits>. " when numbered) and every
+// indented line after it; blank lines followed by an indented line continue
+// the entry, any other line ends it.
+func ListEntries(text string, numbered bool) []Entry {
+	lines := strings.Split(text, "\n")
+	var out []Entry
+	for i := 0; i < len(lines); i++ {
+		if !opensEntry(lines[i], numbered) {
+			continue
+		}
+		end := i + 1
+		for j := i + 1; j < len(lines); j++ {
+			l := lines[j]
+			if strings.TrimSpace(l) == "" {
+				continue
+			}
+			if l[0] != ' ' && l[0] != '\t' {
+				break
+			}
+			end = j + 1
+		}
+		out = append(out, Entry{Line: i + 1, Text: strings.Join(lines[i:end], "\n")})
+		i = end - 1
+	}
+	return out
+}
+
+func opensEntry(l string, numbered bool) bool {
+	if strings.HasPrefix(l, "- ") {
+		return true
+	}
+	if !numbered {
+		return false
+	}
+	d := 0
+	for d < len(l) && l[d] >= '0' && l[d] <= '9' {
+		d++
+	}
+	return d > 0 && strings.HasPrefix(l[d:], ". ")
+}

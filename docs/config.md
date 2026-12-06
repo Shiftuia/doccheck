@@ -19,6 +19,9 @@ Globs (`markdown_allow`, `budgets.paths.glob`, `references.*`, `ids.skip`, `sour
 | `budgets.status_bytes` | int | `0` | Root `docs/status.md`; modules fall back to it. |
 | `budgets.status_lines` | int | `150` | As above, in lines. |
 | `budgets.decisions_bytes` | int | `5000` | `openspec/decisions.md`. |
+| `budgets.status_bytes_severity`, `decisions_bytes_severity` | `"warning"`, `"error"` | `"error"` | R7: severity of the `status_bytes` (root and modules) and `decisions_bytes` findings; `"warning"` once entries are bounded below. Line budgets stay errors. |
+| `budgets.status_entry_chars` | int | `0` | R7: characters (runes) of one top-level entry of every status file (root and modules): a line opening with `- ` or `<digits>. ` at column 0 and its indented continuation lines (blank lines between them included, newlines counted). An error at `file:line` of the entry, naming its first `**bold**` title and its length. |
+| `budgets.decisions_entry_chars` | int | `0` | R7: the same for `openspec/decisions.md`, whose entries open with `- ` only. |
 | `budgets.specs_total_bytes` | int | `0` | R8: all `spec.md` under `openspec/specs/` together, shared and every module included. |
 | `budgets.specs_total_severity` | `"warning"`, `"error"` | `"warning"` | R8: severity of the `specs_total_bytes` finding, in a check and in a preview. Its message gives the total and the budget and asks to review for duplication or stale text, not to cut context to fit. `modules.budgets.spec_bytes` stays an error. |
 | `budgets.requirement_chars` | int | `500` | R12: characters (runes) of one requirement's text. |
