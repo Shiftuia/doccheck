@@ -17,7 +17,7 @@ import (
 	"unicode"
 	"unicode/utf8"
 
-	"github.com/Shiftuia/doccheck/internal/ids"
+	"github.com/Shiftuia/doccheck/v2/internal/ids"
 )
 
 // Comment is one // or /* */ comment of a Go file.

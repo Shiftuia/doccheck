@@ -11,10 +11,10 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/Shiftuia/doccheck/internal/config"
-	"github.com/Shiftuia/doccheck/internal/preview"
-	"github.com/Shiftuia/doccheck/internal/repo"
-	"github.com/Shiftuia/doccheck/internal/report"
+	"github.com/Shiftuia/doccheck/v2/internal/config"
+	"github.com/Shiftuia/doccheck/v2/internal/preview"
+	"github.com/Shiftuia/doccheck/v2/internal/repo"
+	"github.com/Shiftuia/doccheck/v2/internal/report"
 )
 
 func main() {

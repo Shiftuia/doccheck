@@ -6,7 +6,7 @@ package ids
 import (
 	"strings"
 
-	"github.com/Shiftuia/doccheck/internal/markdown"
+	"github.com/Shiftuia/doccheck/v2/internal/markdown"
 )
 
 // Citation is one id found in text, with its byte offset.

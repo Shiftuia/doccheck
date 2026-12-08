@@ -232,7 +232,9 @@ func spec(title, purpose, reqName, reqText, scenario string) string {
 		reqText + "\n\n#### Scenario: " + scenario + "\n- **WHEN** it is asked\n- **THEN** it answers\n"
 }
 
-const statusOK = "# status\n\n## Next\n- go\n\n## Known defects\nNone.\n\n## Not verified\n- on a host\n"
+// statusOK is a status of the v2 shape (State, Not verified), ten lines long
+// like the other fixtures' status, so a line added to it is line 11.
+const statusOK = "# status\n\n## State\n- go\n- One writer owns every write.\n- Builds as a static binary.\n- Runs on Linux.\n\n## Not verified\n- on a host\n"
 
 const hostresSpec = `# Sessions
 
@@ -259,7 +261,7 @@ func hostresLike(t *testing.T) fixture {
 		"AGENTS.md":                       "# hostres\nRun `make check`. Decisions live in `openspec/decisions.md`.\n",
 		"CLAUDE.md":                       "@AGENTS.md\n",
 		"README.md":                       "# hostres\nSee [sessions](openspec/specs/sessions/spec.md).\n",
-		"docs/status.md":                  "# status\n\n## Next\n- go\n\n## Known defects\nNone.\n\n## Not verified\n- FR-1 on a host (S-1)\n",
+		"docs/status.md":                  "# status\n\n## State\n- go\n- One writer owns every write.\n- Builds as a static binary.\n- Runs on Linux.\n\n## Not verified\n- FR-1 on a host (S-1)\n",
 		"openspec/config.yaml":            "schema: spec-driven\ncontext: |\n  hostres is a single-host Linux resource broker.\n",
 		"openspec/decisions.md":           "# Decisions in force\n\n- **One writer (INV-1).** One serialized SQLite writer.\n",
 		"openspec/specs/sessions/spec.md": hostresSpec,
@@ -307,7 +309,7 @@ func faroLike(t *testing.T) fixture {
 			"AGENTS.md":                   "# faro\nRun `make check`; behaviour is in `openspec/specs/demo/spec.md`.\n",
 			"CLAUDE.md":                   "@AGENTS.md\n",
 			"README.md":                   "# faro\nSee [the specs](openspec/specs/) and [decisions](openspec/decisions.md).\n",
-			"docs/status.md":              "# status\n\n## Next\n- go\n\n## Known defects\nNone.\n\n## Not verified\n- FR-1 on a host (TestWriter)\n",
+			"docs/status.md":              "# status\n\n## State\n- go\n- One writer owns every write.\n- Builds as a static binary.\n- Runs on Linux.\n\n## Not verified\n- FR-1 on a host (TestWriter)\n",
 			"openspec/config.yaml":        "schema: spec-driven\n",
 			"openspec/decisions.md":       "# Decisions in force\n\n- **One writer (ADR 0001).** One writer.\n- **Ids.** Obsolete ids: FR-2 (gone).\n",
 			"openspec/specs/demo/spec.md": faroSpec,

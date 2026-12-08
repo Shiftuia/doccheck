@@ -11,9 +11,9 @@ import (
 	"strings"
 	"unicode/utf8"
 
-	"github.com/Shiftuia/doccheck/internal/ids"
-	"github.com/Shiftuia/doccheck/internal/markdown"
-	"github.com/Shiftuia/doccheck/internal/report"
+	"github.com/Shiftuia/doccheck/v2/internal/ids"
+	"github.com/Shiftuia/doccheck/v2/internal/markdown"
+	"github.com/Shiftuia/doccheck/v2/internal/report"
 )
 
 // IsSlug reports whether s is a repository, capability, spec-dir or change
@@ -164,7 +164,7 @@ func CheckTBD(f, text string) []report.Finding {
 	for i, l := range markdown.Unfenced(text) {
 		if containsWordFold(l, "tbd") {
 			out = append(out, report.Finding{Severity: "error", Rule: "R11", Loc: loc(f, i+1),
-				Message: "placeholder TBD; state the behaviour or move it to docs/status.md Next"})
+				Message: "placeholder TBD; state the behaviour or file it in the tracker"})
 		}
 	}
 	return out

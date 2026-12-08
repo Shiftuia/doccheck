@@ -4,9 +4,11 @@ Documentation layout checker for OpenSpec repos: one tool, configured per reposi
 
 ## Run
 
+v2.0.0 is a breaking release ([CHANGELOG.md](CHANGELOG.md) says how a repository migrates).
+
 ```sh
-GOPRIVATE='github.com/Shiftuia/*' go run github.com/Shiftuia/doccheck@<tag>                   # check, then preview every open change
-GOPRIVATE='github.com/Shiftuia/*' go run github.com/Shiftuia/doccheck@<tag> preview <change-id>
+GOPRIVATE='github.com/Shiftuia/*' go run github.com/Shiftuia/doccheck/v2@<tag>                   # check, then preview every open change
+GOPRIVATE='github.com/Shiftuia/*' go run github.com/Shiftuia/doccheck/v2@<tag> preview <change-id>
 ```
 
 Flags: `-C <dir>` (repository root, default `.`), `-config <file>` (default `<dir>/doccheck.toml`). The files checked are those of the git index that exist on disk, so stage a new document first. Each finding is one line on stdout, `<error|warning> <rule> <location>: <message>`, where location is `path` or `path:line`; a finding from a preview ends with `(preview <change-id>)`. Exit 0: no error (warnings allowed); 1: at least one error; 2: usage, config or environment error (no `doccheck.toml`, unknown key, not a git repository, unknown change, `openspec` CLI missing when a preview is due). Previews need the `openspec` CLI on `PATH` and run in a temporary copy (`$TMPDIR`); the repository is never written.
@@ -25,9 +27,9 @@ Flags: `-C <dir>` (repository root, default `.`), `-config <file>` (default `<di
 | R8 | Spec byte budgets: all specs together (a warning unless `budgets.specs_total_severity = "error"`), and per module. | Specs are the one description of behaviour and must stay readable; volume is reviewed for duplication and stale text, never cut to fit. | `openspec/specs` (total), `openspec/specs/<spec_dir>` (module) |
 | R9 | Capability specs and change deltas sit at the layout's paths (single repo, or module and `shared`); at least one spec exists. | One `openspec/` root the CLI can archive and validate. | the file, or `openspec/specs` |
 | R10 | Spec shape: `## Purpose` (not empty) before `## Requirements`; each `### Requirement:` has SHALL or MUST text and at least one `#### Scenario:` with a `- **WHEN**` bullet before a `- **THEN**` bullet. | The shape `openspec validate --strict` and readers rely on. | `spec.md:line` |
-| R11 | No `TBD` word (any case) in a spec outside code fences. | A placeholder is not behaviour; open items go to status Next. | `spec.md:line` |
+| R11 | No `TBD` word (any case) in a spec outside code fences. | A placeholder is not behaviour; open items go to the tracker. | `spec.md:line` |
 | R12 | A requirement's text (between its heading and its first scenario) is at most `requirement_chars` characters. | OpenSpec's strict limit; detail belongs in scenarios. | `spec.md:line` of the heading |
-| R13 | Every status file has exactly the sections Next, Known defects, Not verified, in that order, and no `###` subsection. | Status says what is next and what is not true yet, nothing else. | the status file |
+| R13 | Every status file has exactly the sections State and Not verified, in that order, and no `###` subsection; a work-list section (`Next`, a defects list) is an error. | Status describes the current state and what is not verified; work items (defects, debt, next steps) belong in the tracker. | the status file |
 | R14 | A status file never names `openspec/changes/`. | Change folders vanish at archive; status names the result. | `status.md:line` |
 | R15 | With `preserved_ids`: every id defined at the baseline ref appears exactly once across requirement headings and the obsolete-ids line of the decisions. | Ids of the replaced spec are cited by code and tests; none may be lost or doubled. | `openspec/specs` |
 | R16 | A backticked repo path in a checked Markdown file resolves to a tracked file or directory: equal, relative to the document, or a tracked path ending in `/` + path; `references.ignore` skips. Under `warn_retired_in`, a retired target is a warning. | Docs that point at files that are gone mislead the next agent. | `file.md:line` |

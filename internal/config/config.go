@@ -13,8 +13,8 @@ import (
 
 	"github.com/BurntSushi/toml"
 
-	"github.com/Shiftuia/doccheck/internal/repo"
-	"github.com/Shiftuia/doccheck/internal/spec"
+	"github.com/Shiftuia/doccheck/v2/internal/repo"
+	"github.com/Shiftuia/doccheck/v2/internal/spec"
 )
 
 // PathBudget is one entry of [[budgets.paths]] (R7).

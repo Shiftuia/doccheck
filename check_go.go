@@ -9,13 +9,13 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/Shiftuia/doccheck/internal/config"
-	"github.com/Shiftuia/doccheck/internal/gocheck"
-	"github.com/Shiftuia/doccheck/internal/ids"
-	"github.com/Shiftuia/doccheck/internal/markdown"
-	"github.com/Shiftuia/doccheck/internal/repo"
-	"github.com/Shiftuia/doccheck/internal/report"
-	ospec "github.com/Shiftuia/doccheck/internal/spec"
+	"github.com/Shiftuia/doccheck/v2/internal/config"
+	"github.com/Shiftuia/doccheck/v2/internal/gocheck"
+	"github.com/Shiftuia/doccheck/v2/internal/ids"
+	"github.com/Shiftuia/doccheck/v2/internal/markdown"
+	"github.com/Shiftuia/doccheck/v2/internal/repo"
+	"github.com/Shiftuia/doccheck/v2/internal/report"
+	ospec "github.com/Shiftuia/doccheck/v2/internal/spec"
 )
 
 func hasGoMod(r *repo.Repo) func(dir string) bool {

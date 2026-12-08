@@ -78,7 +78,7 @@ const proposal = "# Change: grow\n\n## Why\nThe capability needs one more behavi
 
 // statusWithLines is a valid status of n lines or more.
 func statusWithLines(n int) string {
-	return "# status\n\n## Next\n" + strings.Repeat("- x\n", n) + "\n## Known defects\nNone.\n\n## Not verified\n- on a host\n"
+	return "# status\n\n## State\n" + strings.Repeat("- x\n", n) + "\n## Not verified\n- on a host\n"
 }
 
 // requirementOf returns a requirement text of exactly n characters, many of
@@ -223,17 +223,36 @@ func ruleCases() []ruleCase {
 		// R11 no TBD
 		{name: "TBD purpose", fixture: h, edit: repl(hostresSpecPath, "Authenticates tenant sessions and preserves single-writer state transitions.", "TBD"),
 			rule: "R11", loc: hostresSpecPath + ":4"},
+		{name: "TBD points at the tracker, not a status section", fixture: h, edit: repl(hostresSpecPath,
+			"Authenticates tenant sessions and preserves single-writer state transitions.", "TBD"), rule: "R11", loc: hostresSpecPath + ":4", text: "tracker"},
 		{name: "tbd in a scenario", fixture: fa, edit: repl(faroSpecPath, "- **THEN** it is static", "- **THEN** it is static, tbd"), rule: "R11", loc: faroSpecPath + ":21"},
 
 		// R12 requirement length
 		{name: "501 characters", fixture: h, edit: repl(hostresSpecPath, "The broker SHALL authenticate every session and serialize all mutations through one writer.", requirementOf(501)),
 			rule: "R12", loc: hostresSpecPath + ":8", text: "501"},
 
-		// R13 status sections
-		{name: "extra section", fixture: h, edit: set(status, "# s\n## Now\n## Next\n## Known defects\n## Not verified\n"), rule: "R13", loc: status},
-		{name: "subsection", fixture: h, edit: set(status, "# s\n## Next\n### Step 5\n## Known defects\n## Not verified\n"), rule: "R13", loc: status},
-		{name: "module sections out of order", fixture: m, edit: set("engine/docs/status.md", "# s\n## Known defects\n## Next\n## Not verified\n"),
+		// R13 status sections: exactly State, Not verified; work lists belong in the tracker
+		{name: "extra section", fixture: h, edit: set(status, "# s\n## State\n## Now\n## Not verified\n"), rule: "R13", loc: status},
+		{name: "subsection", fixture: h, edit: set(status, "# s\n## State\n### Step 5\n## Not verified\n"), rule: "R13", loc: status},
+		{name: "sections out of order", fixture: fa, edit: set(status, "# s\n## Not verified\n- on a host\n## State\n- go\n"), rule: "R13", loc: status},
+		{name: "missing State", fixture: h, edit: set(status, "# s\n## Not verified\n- on a host\n"), rule: "R13", loc: status, text: "State"},
+		{name: "missing Not verified", fixture: fa, edit: set(status, "# s\n## State\n- go\n"), rule: "R13", loc: status, text: "Not verified"},
+		{name: "Next section", fixture: h, edit: set(status, "# s\n## State\n- go\n## Next\n- ship it\n## Not verified\n- on a host\n"),
+			rule: "R13", loc: status, text: "tracker"},
+		{name: "Known defects section", fixture: fa, edit: set(status, "# s\n## State\n- go\n## Known defects\n- a race\n## Not verified\n- on a host\n"),
+			rule: "R13", loc: status, text: "tracker"},
+		{name: "v1 status shape", fixture: h, edit: set(status, "# s\n## Next\n- go\n## Known defects\nNone.\n## Not verified\n- on a host\n"),
+			rule: "R13", loc: status, text: "tracker"},
+		{name: "module Next section", fixture: m, edit: set("engine/docs/status.md", "# s\n## State\n- go\n## Next\n- ship it\n## Not verified\n- on a host\n"),
+			rule: "R13", loc: "engine/docs/status.md", text: "tracker"},
+		{name: "nested module Known defects section", fixture: m, edit: set("studio/ui/docs/status.md", "# s\n## State\n- go\n## Known defects\n- a race\n## Not verified\n"),
+			rule: "R13", loc: "studio/ui/docs/status.md", text: "tracker"},
+		{name: "module missing State", fixture: m, edit: set("bridge/docs/status.md", "# s\n## Not verified\n- on a host\n"),
+			rule: "R13", loc: "bridge/docs/status.md", text: "State"},
+		{name: "module sections out of order", fixture: m, edit: set("engine/docs/status.md", "# s\n## Not verified\n## State\n"),
 			rule: "R13", loc: "engine/docs/status.md"},
+		{name: "module subsection", fixture: m, edit: set("contracts/docs/status.md", "# s\n## State\n### Schemas\n## Not verified\n"),
+			rule: "R13", loc: "contracts/docs/status.md"},
 
 		// R14 status never names a change folder
 		{name: "status names a change", fixture: fa, edit: add(status, "- done in openspec/changes/grow-notes\n"), rule: "R14", loc: status + ":11"},
@@ -385,6 +404,13 @@ func TestValidFormsPass(t *testing.T) {
 			add("openspec/decisions.md", entryOf("- **Wrapped.** first line\n\n  ", 80)+"\n\n- **Next.** Short.\n"))},
 		{"numbered status item of exactly the budget", fa, all(entryBudget("status_entry_chars = 60"), add(status, entryOf("12. ", 60)+"\n"))},
 		{"long entries without entry budgets", fa, all(add("openspec/decisions.md", entryOf("- **Long.** ", 2000)+"\n"), add(status, entryOf("1. ", 2000)+"\n"))},
+		{"status of State and Not verified only, in prose", h, set(status, "# status\n\nThe broker as it runs today.\n\n## State\nOne writer serves every tenant.\n\n## Not verified\nNothing yet.\n")},
+		{"work-list headings inside a fence in a status", fa, repl(status, "- go\n", "- go\n\n```\n## Next\n## Known defects\n### Step 5\n```\n")},
+		{"State and Not verified in every module status", m, func(t *testing.T, f *fixture) {
+			for _, mod := range monorepoModules {
+				f.files[mod.path+"/docs/status.md"] = "# " + mod.path + "\n\n## State\n- " + mod.path + " works.\n\n## Not verified\n- on a host\n"
+			}
+		}},
 		{"MUST instead of SHALL", h, repl(hostresSpecPath, "The broker SHALL authenticate", "The broker MUST authenticate")},
 		{"TBD inside a fence", h, add(hostresSpecPath, "\n```\nTBD\n```\n")},
 		{"letter after a hostres id", h, add(status, "- S-1a on a host\n")},
@@ -494,4 +520,32 @@ func TestDeletedFileIsNotChecked(t *testing.T) {
 		t.Fatal(err)
 	}
 	wantError(t, doccheck(t, root), "R1", status, "")
+}
+
+// R13: a status's Next or Known defects section is a work list, which v2
+// refuses: the error names the section and says work items belong in the
+// tracker, for the root status and every module's alike.
+func TestStatusWorkListsBelongInTheTracker(t *testing.T) {
+	for _, section := range []string{"Next", "Known defects"} {
+		for _, file := range []string{status, "engine/docs/status.md", "studio/ui/docs/status.md"} {
+			t.Run(section+" in "+file, func(t *testing.T) {
+				t.Parallel()
+				f := monorepo(t).clone()
+				f.files[file] = "# status\n\n## State\n- go\n\n## " + section + "\n- ship the importer\n\n## Not verified\n- on a host\n"
+				r := doccheck(t, f.build(t))
+				found := false
+				for _, x := range r.findings {
+					if x.match("error", "R13", file, "tracker") && strings.Contains(x.rest, section) {
+						found = true
+					}
+					if x.rule != "R13" || !strings.HasPrefix(x.rest, file+":") {
+						t.Errorf("want only R13 at %s, got %s %s %s", file, x.severity, x.rule, x.rest)
+					}
+				}
+				if r.code != 1 || !found {
+					t.Errorf("want exit 1 with an R13 error at %s naming %q and the tracker, got %s", file, section, r)
+				}
+			})
+		}
+	}
 }

@@ -1,4 +1,4 @@
-module github.com/Shiftuia/doccheck
+module github.com/Shiftuia/doccheck/v2
 
 go 1.26
 

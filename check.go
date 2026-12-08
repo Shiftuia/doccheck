@@ -10,15 +10,15 @@ import (
 	"strings"
 	"unicode/utf8"
 
-	"github.com/Shiftuia/doccheck/internal/config"
-	"github.com/Shiftuia/doccheck/internal/dupes"
-	"github.com/Shiftuia/doccheck/internal/glob"
-	"github.com/Shiftuia/doccheck/internal/gocheck"
-	"github.com/Shiftuia/doccheck/internal/ids"
-	"github.com/Shiftuia/doccheck/internal/markdown"
-	"github.com/Shiftuia/doccheck/internal/repo"
-	"github.com/Shiftuia/doccheck/internal/report"
-	ospec "github.com/Shiftuia/doccheck/internal/spec"
+	"github.com/Shiftuia/doccheck/v2/internal/config"
+	"github.com/Shiftuia/doccheck/v2/internal/dupes"
+	"github.com/Shiftuia/doccheck/v2/internal/glob"
+	"github.com/Shiftuia/doccheck/v2/internal/gocheck"
+	"github.com/Shiftuia/doccheck/v2/internal/ids"
+	"github.com/Shiftuia/doccheck/v2/internal/markdown"
+	"github.com/Shiftuia/doccheck/v2/internal/repo"
+	"github.com/Shiftuia/doccheck/v2/internal/report"
+	ospec "github.com/Shiftuia/doccheck/v2/internal/spec"
 )
 
 const decisionsDoc = "openspec/decisions.md"
@@ -443,17 +443,23 @@ func checkStatus(r *repo.Repo, cfg *config.Config) []report.Finding {
 		for i, l := range markdown.Unfenced(text) {
 			switch {
 			case strings.HasPrefix(l, "## "):
-				got = append(got, strings.TrimSpace(l[3:]))
+				name := strings.TrimSpace(l[3:])
+				if name == "Next" || name == "Known defects" {
+					out = append(out, report.Finding{Severity: "error", Rule: "R13", Loc: f,
+						Message: fmt.Sprintf("section %q; work items belong in the tracker, keep only State and Not verified", name)})
+					continue
+				}
+				got = append(got, name)
 			case strings.HasPrefix(l, "### "):
 				out = append(out, report.Finding{Severity: "error", Rule: "R13", Loc: f,
-					Message: fmt.Sprintf("subsection %q; keep only the sections Next, Known defects, Not verified", strings.TrimSpace(l[4:]))})
+					Message: fmt.Sprintf("subsection %q; keep only the sections State, Not verified", strings.TrimSpace(l[4:]))})
 			}
 			if strings.Contains(l, "openspec/changes/") {
 				out = append(out, report.Finding{Severity: "error", Rule: "R14", Loc: f + ":" + strconv.Itoa(i+1),
 					Message: "names a change folder; name the result (a requirement or a behaviour) instead"})
 			}
 		}
-		want := []string{"Next", "Known defects", "Not verified"}
+		want := []string{"State", "Not verified"}
 		if strings.Join(got, "\x00") != strings.Join(want, "\x00") {
 			out = append(out, report.Finding{Severity: "error", Rule: "R13", Loc: f,
 				Message: fmt.Sprintf("sections %q, want exactly %q", got, want)})

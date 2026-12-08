@@ -10,10 +10,10 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/Shiftuia/doccheck/internal/config"
-	"github.com/Shiftuia/doccheck/internal/ids"
-	"github.com/Shiftuia/doccheck/internal/report"
-	"github.com/Shiftuia/doccheck/internal/spec"
+	"github.com/Shiftuia/doccheck/v2/internal/config"
+	"github.com/Shiftuia/doccheck/v2/internal/ids"
+	"github.com/Shiftuia/doccheck/v2/internal/report"
+	"github.com/Shiftuia/doccheck/v2/internal/spec"
 )
 
 // oneLine collapses a multi-line CLI message into a single report line.
